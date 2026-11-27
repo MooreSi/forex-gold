@@ -200,3 +200,123 @@ def cb_rows_after_insert(repo):
     db.run("INSERT INTO re_signals (created_at, signal_ref, direction, status, outcome) "
            "VALUES (?,?,?,?,?)", _T0, "B", "BUY", "pending", "open")
     return stats_repo.benchmark_rows()
+
+
+# ── Rows walked on their stamped EA template (2026-11-27) ───────────────────
+#
+# Since 4a5094d6 (2026-11-07) a virtual row stamped `template:<name>` is
+# managed by that template, and its outcome is "the whole trade netted a
+# profit", not "the engine's first target before its stop". Scored against
+# the engine's `tp1`/`sl_dist` (about 75%), the VPS's win rate fell from
+# 74.8% on 6 Nov to 46.8% on 9 Nov while R per trade did not move, and the
+# 14-day verdict read z = -15.9. These pin the chance rate of such a row to
+# the geometry it was actually walked on.
+
+import json as _json
+
+_LADDER_KEYS = {"tpsl_mode": "on", "partials": 1, "close_full_on_last": 0,
+                "be_mode": "entry", "be_buffer_pts": 0.0, "be_trigger": 0,
+                "trail_mode": "off", "trail_distance": 0.0, "trail_step": 0.0,
+                "trail_activation": 0.0, "trail_padding": 0.0,
+                "tp1_trigger_level": 0, "guard_pips": 10.0, "safety_cap_pips": 10.0,
+                "use_dynamic_atr": 0, "atr_ladder_scale": 0}
+
+
+def _template(**over):
+    t = dict(_LADDER_KEYS)
+    for n in range(1, 9):
+        t[f"tp{n}_pips"] = 0.0
+        t[f"tp{n}_pct"] = 0.0
+    t.update(over)
+    return t
+
+
+# The live "Asian - Single" as it stood on 2026-11-27: 5-point stop, TP1 2 pts
+# for 10%, TP2 4 pts for 20%, ... breakeven once TP2 clears.
+_ASIAN = _template(sl_pips=50.0, be_trigger=2, trail_mode="tp",
+                   trail_distance=50.0, trail_step=10.0, trail_activation=100.0,
+                   tp1_trigger_level=3,
+                   tp1_pips=20.0, tp2_pips=40.0, tp3_pips=60.0, tp4_pips=80.0,
+                   tp5_pips=100.0, tp6_pips=120.0, tp7_pips=170.0, tp8_pips=270.0,
+                   tp1_pct=10.0, tp2_pct=20.0, tp3_pct=30.0, tp4_pct=20.0,
+                   tp5_pct=5.0, tp6_pct=5.0, tp7_pct=10.0, tp8_pct=100.0)
+
+
+def _walked(template, lot=0.1, model="template"):
+    plan = {"model": model, "template": "T", "risk": 5.0,
+            "definition": template,
+            "state": {"entry": 2100.0, "is_buy": True, "lot": lot,
+                      "stops_level_points": 0.0, "stop": 2095.0,
+                      "triggered": [], "remaining_lots": 0.0,
+                      "be_done": False, "done": True}}
+    return _json.dumps(plan)
+
+
+class TestARowWalkedOnItsTemplate:
+    def test_asian_single_is_scored_on_its_own_stop_and_the_move_that_locks_in_profit(self):
+        """TP1 (2 pts, 10%) then the 5-point stop still loses; TP2 (4 pts)
+        banks 20% more and moves the stop to entry, so from there it cannot
+        lose. A no-edge walk reaches +4 before -5 with p = 5 / 9, whatever
+        the engine's own 6-point stop and 2-point target say (6 / 8)."""
+        row = _row(virtual_exit_json=_walked(_ASIAN))
+        assert cb.chance_of_target(row) == pytest.approx(5 / 9)
+
+    def test_a_single_target_template_is_its_stop_over_stop_plus_target(self):
+        t = _template(sl_pips=50.0, tp1_pips=30.0, tp1_pct=100.0, close_full_on_last=1)
+        assert cb.chance_of_target(_row(virtual_exit_json=_walked(t))) == pytest.approx(5 / 8)
+
+    def test_a_first_target_that_cannot_pay_for_the_stop_does_not_count(self):
+        """Half off at +4 with the rest stopped at -5 nets -0.5: the trade
+        only becomes a win at +8, where the rest closes. p = 5 / 13."""
+        t = _template(sl_pips=50.0, tp1_pips=40.0, tp1_pct=50.0,
+                      tp2_pips=80.0, tp2_pct=100.0)
+        assert cb.chance_of_target(_row(virtual_exit_json=_walked(t))) == pytest.approx(5 / 13)
+
+    def test_a_row_that_kept_the_ladder_keeps_the_engine_geometry(self):
+        """A template the walk refused leaves the row on the 50/30/20 ladder
+        over the signal's own stop, which is what tp1/sl_dist describe."""
+        row = _row(virtual_exit_json=_json.dumps(
+            {"model": "ladder", "template": "Grid", "reason": "grid mode"}))
+        assert cb.chance_of_target(row) == pytest.approx(0.75)
+
+    @pytest.mark.parametrize("raw", [
+        "{not json",
+        _json.dumps({"model": "template", "template": "T"}),          # no definition
+        _json.dumps({"model": "template", "definition": "nonsense", "state": {}}),
+    ])
+    def test_a_template_row_that_cannot_be_read_is_not_scored(self, raw):
+        """Its outcome came from a geometry we cannot see. Falling back to
+        tp1/sl_dist is exactly the fault this replaces."""
+        assert cb.chance_of_target(_row(virtual_exit_json=raw)) is None
+
+    def test_the_seventh_of_november_drop_reads_as_chance_not_as_a_collapse(self):
+        """180 Asian - Single rows winning 100 (55.6%). Against the engine's
+        geometry (75%) that is z = -6, "worse than chance"; against the walked
+        template's own 5 / 9 it is chance."""
+        raw = _walked(_ASIAN)
+        rows = ([_row("win", virtual_exit_json=raw)] * 100
+                + [_row("loss", virtual_exit_json=raw)] * 80)
+        rep = cb.benchmark(rows, now=_T0 + 60)
+        overall = rep["all"]["overall"]
+        assert overall["n"] == 180
+        assert overall["expected_win_pct"] == pytest.approx(100 * 5 / 9, abs=0.01)
+        assert abs(overall["z"]) < 0.1
+        assert overall["verdict"] == "no evidence"
+
+    def test_executed_rows_stay_out_even_with_a_template_walk_saved(self):
+        rows = [_row(live_exec_status="executed", virtual_exit_json=_walked(_ASIAN)), _row()]
+        rep = cb.benchmark(rows, now=_T0 + 60)
+        assert rep["all"]["overall"]["n"] == 1
+        assert rep["all"]["executed"]["n"] == 1
+
+
+def test_the_repo_read_carries_the_saved_template_walk(re_db_fresh):
+    from backend.src.services.reversal_engine import stats_repo
+    raw = _walked(_ASIAN)
+    re_db_fresh.get_db().run(
+        "INSERT INTO re_signals (created_at, signal_ref, direction, status, outcome, "
+        "sl_dist, tp1, price_at_signal, virtual_exit_json) VALUES (?,?,?,?,?,?,?,?,?)",
+        _T0, "T", "BUY", "closed", "win", 6.0, 2102.0, 2100.0, raw)
+    rows = stats_repo.benchmark_rows()
+    assert rows[0]["virtual_exit_json"] == raw
+    assert cb.chance_of_target(rows[0]) == pytest.approx(5 / 9)

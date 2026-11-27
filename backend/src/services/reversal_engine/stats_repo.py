@@ -178,11 +178,14 @@ def benchmark_rows() -> list[dict]:
     NOT epoch-filtered, unlike the P&L reads above: the epoch is a reporting
     boundary for money figures, and a test of whether the entries beat chance
     needs every row it can get. The benchmark states its own windows.
+
+    `virtual_exit_json` says which geometry a row's outcome came from: the
+    engine's own stop and target, or the EA template it was walked on.
     """
     rows = get_db().all(
         "SELECT outcome, sl_dist, tp1, trigger_price, price_at_signal, direction, "
         "level_type, session, htf_bias, htf_bias_at_fill, trigger_time, created_at, "
-        "live_exec_status, net_pnl_dollars, ml_prob "
+        "live_exec_status, net_pnl_dollars, ml_prob, virtual_exit_json "
         "FROM re_signals WHERE status='closed'"
     )
     return [dict(r) for r in rows]

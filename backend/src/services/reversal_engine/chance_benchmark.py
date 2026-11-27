@@ -13,16 +13,25 @@ engine 75.2%. A 75% win rate that is all geometry, and a loss after costs.
 **Read-only. Nothing here feeds a trading decision.** The panel is the only
 reader.
 
-Two things this does NOT model, stated so the numbers are read correctly:
-"win" is the engine's own outcome (its first target before its stop), not the
-template's partial-close ladder; and costs are not in the chance rate, which
-is why `mean_net` sits beside it -- beating chance on wins is necessary, not
-sufficient.
+Each row is scored on the geometry its outcome came from. A row on the
+engine's 50/30/20 ladder wins when its first target comes before its stop, so
+its chance is `sl_dist` against `tp1`. Since 2026-11-07 (4a5094d6) a row
+stamped `template:<name>` is walked on that EA template instead, and wins when
+the whole trade nets a profit. Its chance is the template's own stop against
+the smallest move after which a fall back to that stop still nets a profit
+(`_lock_in_geometry`). Scored against the engine's geometry instead, the VPS's
+virtual win rate fell from 74.8% on 6 Nov to 46.8% on 9 Nov with R per trade
+unchanged, and the 14-day verdict read z = -15.9 (fixed 2026-11-27).
+
+Costs are not in the chance rate, which is why `mean_net` sits beside it --
+beating chance on wins is necessary, not sufficient.
 """
 from __future__ import annotations
 
+import json
 import math
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Iterable, Optional, Sequence
 
 # Verdict bar. Three, not two: ~40 groups are scored on every load, and at
@@ -32,10 +41,30 @@ MIN_N = 100
 RECENT_DAYS = 14
 
 
+# How finely `_lock_in_geometry` walks a template towards its last target.
+# Template distances are whole pips (0.1 points); each level is also tried
+# exactly, so a level between grid points is not rounded.
+_PROBE_STEP_PTS = 0.1
+# Where `benchmark` keeps a row's template walk once read, so ~10 group scores
+# per row do not each parse its JSON again.
+_WALKED = "_walked_geometry"
+
+
 def chance_of_target(row: dict) -> Optional[float]:
     """P(target before stop) under no edge, or None when the row lacks either
     distance. None, never 1.0: a target at the entry is not a certain win the
-    engine failed to beat, it is a row that cannot be scored."""
+    engine failed to beat, it is a row that cannot be scored.
+
+    A row walked on its EA template is scored on that template's geometry,
+    and is unscorable if the saved walk cannot be read: falling back to
+    `tp1`/`sl_dist` there is the fault this replaced."""
+    kind, walked = row[_WALKED] if _WALKED in row else _walked_geometry(
+        row.get("virtual_exit_json"))
+    if kind == "walked":
+        if walked is None:
+            return None
+        risk, target = walked
+        return risk / (risk + target)
     try:
         sl = float(row.get("sl_dist") or 0.0)
         tp1 = row.get("tp1")
@@ -134,7 +163,9 @@ def _window(rows: list[dict], days: Optional[int]) -> dict:
     `sl_dist`, so its chance rate here is the wrong one: on 2026-09-23 that
     read 874 executed trades as z = -11 and dragged the overall verdict with
     them. They are reported apart, flagged `geometry: "engine"`, and kept out
-    of every group. The ML record is over all rows -- whether a score ranked
+    of every group. (A VIRTUAL row walked on its template is scored on that
+    template's geometry instead, see `chance_of_target`; executed rows keep no
+    walk to read.) The ML record is over all rows -- whether a score ranked
     "made money" does not depend on the exit geometry."""
     virtual = [r for r in rows if not _executed(r)]
     groups = {}
@@ -149,9 +180,99 @@ def _window(rows: list[dict], days: Optional[int]) -> dict:
             "executed": executed, "ml_auc": _ml_auc(rows)}
 
 
+def _walked_geometry(raw) -> tuple[str, Optional[tuple[float, float]]]:
+    """Which geometry a row's outcome came from, read off `virtual_exit_json`.
+
+    ("engine", None): no template walk, or one the walk refused, so the row
+    ran the ladder over its own `sl_dist`/`tp1`. ("walked", (stop, target)):
+    walked on its template. ("walked", None): a walk was saved but cannot be
+    read, so the geometry behind the outcome is unknown.
+    """
+    if not raw:
+        return ("engine", None)
+    try:
+        plan = json.loads(raw)
+    except (TypeError, ValueError):
+        return ("walked", None)
+    if not isinstance(plan, dict):
+        return ("walked", None)
+    if plan.get("model") != "template":
+        return ("engine", None)
+    definition, state = plan.get("definition"), plan.get("state")
+    if not isinstance(definition, dict) or not isinstance(state, dict):
+        return ("walked", None)
+    try:
+        lot = float(state.get("lot") or 0.0)
+    except (TypeError, ValueError):
+        return ("walked", None)
+    if lot <= 0:
+        return ("walked", None)
+    return ("walked", _lock_in_geometry(json.dumps(definition, sort_keys=True), lot))
+
+
+@lru_cache(maxsize=64)
+def _lock_in_geometry(definition: str, lot: float) -> Optional[tuple[float, float]]:
+    """(stop, target) in points for a trade managed by this template.
+
+    The target is the smallest favourable move after which a fall back to the
+    stop still nets a profit. Before it, the trade loses at the stop; from it
+    on, partials banked and a stop moved to breakeven or better mean it cannot.
+    So under no edge it wins with p = stop / (stop + target). Found by walking
+    the template itself through `TickWalk`, the rules the virtual trade ran
+    on: up to each candidate move in turn, then straight back through the
+    stop. Costs are left out, as for every other row. None when no move up to
+    the last target locks in a profit, or the template has no stop.
+
+    Cached by definition: a handful of templates cover thousands of rows.
+    """
+    from backend.src.services.backtest.template_simulator import pips_to_price
+    from backend.src.services.backtest.template_tick_walk import TickWalk
+
+    try:
+        template = json.loads(definition)
+        entry = 1000.0
+        risk = TickWalk(template, entry, True, lot).risk
+        levels = [pips_to_price(float(template.get(f"tp{n}_pips") or 0.0))
+                  for n in range(1, 9)]
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+    levels = [d for d in levels if d > 0]
+    if risk <= 0 or not levels:
+        return None
+    steps = int(round(max(levels) / _PROBE_STEP_PTS))
+    moves = sorted({round(k * _PROBE_STEP_PTS, 6) for k in range(1, steps + 1)}
+                   | {round(d, 6) for d in levels})
+    for i, move in enumerate(moves):
+        walk = TickWalk(template, entry, True, lot)
+        net = 0.0
+        for d in moves[:i + 1]:
+            # A hair past the level: a tick AT it can float to just short.
+            mark = entry + d + 1e-9
+            for ev in walk.step(mark, mark):
+                net += (ev.price - entry) * ev.lots
+            if walk.done:
+                break
+        if not walk.done:
+            fall = entry - risk - 1.0
+            for ev in walk.step(fall, fall):
+                net += (ev.price - entry) * ev.lots
+        if net > 1e-9:
+            return (risk, move)
+    return None
+
+
+def _read_walk(row: dict) -> dict:
+    """The row with its saved template walk read once, its JSON dropped."""
+    if "virtual_exit_json" not in row:
+        return row
+    out = dict(row)
+    out[_WALKED] = _walked_geometry(out.pop("virtual_exit_json"))
+    return out
+
+
 def benchmark(rows: Iterable[dict], now: float) -> dict:
     """The full report: every closed win/loss row, then the last 14 days."""
-    usable = [r for r in rows or ()
+    usable = [r for r in (_read_walk(r) for r in rows or ())
               if r.get("outcome") in ("win", "loss") and chance_of_target(r) is not None]
     cutoff = now - RECENT_DAYS * 86400
     recent = [r for r in usable if _when(r) >= cutoff]

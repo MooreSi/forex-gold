@@ -130,7 +130,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
               <span className="text-[11px] text-ink-3">
                 Your email, so we can reply to you directly (optional)
               </span>
-              <Tooltip label="Optional. We only use it to reply to this feedback.">
+              <Tooltip side="bottom" label="Optional. We only use it to reply to this feedback.">
                 <input
                   type="email"
                   value={email}

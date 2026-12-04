@@ -1,6 +1,6 @@
-"""The sender can give an email address so the owner can reply directly.
+"""The sender gives an email address so the owner can reply directly.
 
-Optional. When given it replaces the install's stored email on the entry, so
+Required (owner, 2026-12-04; it was optional until then). It replaces the install's stored email on the entry, so
 every place the owner reads feedback (Telegram, email, admin console, the
 new-feedback popup) shows the address the sender asked to be answered at.
 
@@ -8,7 +8,9 @@ What can go wrong quietly, and what these pin:
 
   * **A typo the owner cannot reply to.** An address that is not shaped like
     one is refused with a reason the sender can fix, before anything queues.
-  * **Leaving it blank loses the stored email.** Blank keeps the identity's.
+  * **Feedback the owner cannot answer.** No address, or a blank one, is
+    refused before anything queues. The message is checked first, so a blank
+    message still says so rather than asking for an email.
   * **The owner has to copy it by hand.** The alert email links it.
 """
 from __future__ import annotations
@@ -40,10 +42,18 @@ class TestTheReplyAddress:
 
         assert e["email"] == "sam@reply.co"
 
-    async def test_blank_keeps_the_stored_email(self):
-        e = service.submit("bug", "It broke", email="   ", issuer=False)
+    @pytest.mark.parametrize("given", [{}, {"email": ""}, {"email": "   "}])
+    async def test_no_address_is_refused_and_nothing_queues(self, given):
+        with pytest.raises(ValueError, match="email"):
+            service.submit("bug", "It broke", issuer=False, **given)
 
-        assert e["email"] == "licence@x.co"
+        assert outbox.pending() == []
+
+    async def test_a_blank_message_is_reported_before_a_missing_email(self):
+        with pytest.raises(ValueError) as err:
+            service.submit("bug", "   ", issuer=False)
+
+        assert "email" not in str(err.value).lower()
 
     @pytest.mark.parametrize("bad", ["sam", "sam@", "@x.co", "sam@x", "sa m@x.co",
                                      "a@b.c" + "o" * 300])

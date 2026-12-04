@@ -63,7 +63,7 @@ def _is_issuer() -> bool:
 
 
 def reply_email(raw: str) -> str:
-    """The sender's optional reply address, trimmed. "" when blank, or
+    """The sender's reply address, trimmed. "" when blank, or
     ValueError when it is not shaped like an address."""
     email = str(raw or "").strip()
     if email and (len(email) > MAX_EMAIL or not _EMAIL.match(email)):
@@ -75,16 +75,21 @@ def submit(kind: str, message: str, *, email: str = "",
            issuer: bool | None = None) -> dict:
     """Validate and hand off. Raises ValueError for input the user can fix.
 
-    `email` is the address the sender typed so the owner can reply. When
-    given it replaces the install's stored email on the entry, so every place
-    the owner reads feedback shows the one they asked to be answered at.
+    `email` is the address the sender typed so the owner can reply. It
+    replaces the install's stored email on the entry, so every place the owner
+    reads feedback shows the one they asked to be answered at.
+
+    Required (owner, 2026-12-04). It is checked after the message and kind,
+    so a blank message is reported as that rather than as a missing email.
+    Feedback from other installs arrives through `receive`, not here, so an
+    older version that sends none is still accepted.
     """
     reply = reply_email(email)
-    identity = _identity()
-    if reply:
-        identity["email"] = reply
     entry = clean({"id": uuid.uuid4().hex, "kind": kind, "message": message,
-                   **identity})
+                   **_identity()})
+    if not reply:
+        raise ValueError("Add your email so we can reply.")
+    entry["email"] = reply
     sent.add(entry)
     if _is_issuer() if issuer is None else issuer:
         task = asyncio.ensure_future(receive(entry))

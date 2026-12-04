@@ -71,13 +71,13 @@ def _asks(ws):
 
 class TestTheSentList:
     async def test_a_client_submission_is_awaiting(self):
-        e = service.submit("bug", "It broke", issuer=False)
+        e = service.submit("bug", "It broke", email="sam@reply.co", issuer=False)
 
         assert sent.awaiting_ids() == [e["id"]]
         assert service.completed_notices(issuer=False) == []
 
     async def test_an_issuer_submission_is_awaiting_too(self):
-        e = service.submit("bug", "It broke", issuer=True)
+        e = service.submit("bug", "It broke", email="sam@reply.co", issuer=True)
         await asyncio.sleep(0.05)
 
         assert sent.awaiting_ids() == [e["id"]]
@@ -182,7 +182,7 @@ class TestTheClientHearingBack:
 
 class TestTheIssuersOwnFeedback:
     async def test_completing_it_in_the_store_raises_a_notice(self):
-        e = service.submit("feature", "Export to CSV", issuer=True)
+        e = service.submit("feature", "Export to CSV", email="sam@reply.co", issuer=True)
         await asyncio.sleep(0.05)
         assert service.completed_notices(issuer=True) == []
 

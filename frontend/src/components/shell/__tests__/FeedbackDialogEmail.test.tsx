@@ -5,10 +5,9 @@ import { FeedbackDialog } from "../FeedbackDialog";
 import { resetPolls } from "@/hooks/usePoll";
 
 /**
- * The Feedback popup's optional email, so the owner can reply directly.
- * Behind an "Add your email" link, so the form stays one box for someone who
- * does not want a reply. Sent only when typed; the backend checks its shape
- * and says why if not.
+ * The Feedback popup's email, so the owner can reply directly. Required
+ * (owner, 2026-12-04; until then it was optional, behind an "Add your email"
+ * link). Always shown; the backend checks its shape and says why if not.
  */
 
 const fetchMock = vi.fn();
@@ -27,16 +26,22 @@ const posts = () =>
   fetchMock.mock.calls.filter(([url]) => String(url) === "/api/feedback");
 
 describe("the reply email", () => {
-  it("is offered and optional", async () => {
-    const user = userEvent.setup();
+  it("is always shown and required", () => {
     render(<FeedbackDialog open onOpenChange={() => {}} />);
-    expect(screen.queryByRole("textbox", { name: /email/i })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /add your email/i }));
 
     const field = screen.getByRole("textbox", { name: /email/i });
     expect(field).toHaveAttribute("type", "email");
-    expect(field).not.toBeRequired();
+    expect(field).toBeRequired();
+  });
+
+  it("a blank address does not count", async () => {
+    const user = userEvent.setup();
+    render(<FeedbackDialog open onOpenChange={() => {}} />);
+
+    await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "It froze");
+    await user.type(screen.getByRole("textbox", { name: /email/i }), "   ");
+
+    expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
   });
 
   it("is sent with the feedback when typed", async () => {
@@ -44,7 +49,6 @@ describe("the reply email", () => {
     render(<FeedbackDialog open onOpenChange={() => {}} />);
 
     await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "It froze");
-    await user.click(screen.getByRole("button", { name: /add your email/i }));
     await user.type(screen.getByRole("textbox", { name: /email/i }), "sam@reply.co");
     await user.click(screen.getByRole("button", { name: /send/i }));
 
@@ -64,7 +68,6 @@ describe("the reply email", () => {
     render(<FeedbackDialog open onOpenChange={() => {}} />);
 
     await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "hi");
-    await user.click(screen.getByRole("button", { name: /add your email/i }));
     await user.type(screen.getByRole("textbox", { name: /email/i }), "sam@x");
     await user.click(screen.getByRole("button", { name: /send/i }));
 

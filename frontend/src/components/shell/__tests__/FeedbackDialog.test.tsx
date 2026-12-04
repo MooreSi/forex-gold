@@ -34,16 +34,30 @@ describe("the Feedback popup", () => {
     expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
   });
 
+  it("will not send without an email, and says why", async () => {
+    const user = userEvent.setup();
+    render(<FeedbackDialog open onOpenChange={() => {}} />);
+
+    await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "It froze");
+
+    const send = screen.getByRole("button", { name: /send/i });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(/add your email/i);
+  });
+
   it("sends the chosen kind and the text", async () => {
     const user = userEvent.setup();
     render(<FeedbackDialog open onOpenChange={() => {}} />);
 
     await user.click(screen.getByRole("radio", { name: /bug/i }));
-    await user.type(screen.getByRole("textbox"), "It froze");
+    await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "It froze");
+    await user.type(screen.getByRole("textbox", { name: /email/i }), "sam@reply.co");
     await user.click(screen.getByRole("button", { name: /send/i }));
 
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(JSON.parse(posts()[0][1].body)).toEqual({ kind: "bug", message: "It froze" });
+    expect(JSON.parse(posts()[0][1].body)).toEqual({
+      kind: "bug", message: "It froze", email: "sam@reply.co",
+    });
   });
 
   it("confirms, and does not close on a failure", async () => {
@@ -55,7 +69,8 @@ describe("the Feedback popup", () => {
     const onOpenChange = vi.fn();
     render(<FeedbackDialog open onOpenChange={onOpenChange} />);
 
-    await user.type(screen.getByRole("textbox"), "hi");
+    await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "hi");
+    await user.type(screen.getByRole("textbox", { name: /email/i }), "sam@reply.co");
     await user.click(screen.getByRole("button", { name: /send/i }));
 
     expect(await screen.findByText("Write something first.")).toBeInTheDocument();
@@ -66,7 +81,8 @@ describe("the Feedback popup", () => {
     const user = userEvent.setup();
     render(<FeedbackDialog open onOpenChange={() => {}} />);
 
-    await user.type(screen.getByRole("textbox"), "Great app");
+    await user.type(screen.getByRole("textbox", { name: /your feedback/i }), "Great app");
+    await user.type(screen.getByRole("textbox", { name: /email/i }), "sam@reply.co");
     await user.click(screen.getByRole("button", { name: /send/i }));
 
     expect(await screen.findByText(/thanks/i)).toBeInTheDocument();

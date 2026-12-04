@@ -14,7 +14,7 @@ MAX_MESSAGE = _service.MAX_MESSAGE
 
 def submit(kind: str, message: str, email: str = "") -> dict:
     """Queue or record the feedback. Raises ValueError with a user-readable
-    reason. `email` is the sender's optional reply address."""
+    reason. `email` is the sender's reply address (required)."""
     return _service.submit(kind, message, email=email)
 
 

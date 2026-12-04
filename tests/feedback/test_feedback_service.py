@@ -61,24 +61,24 @@ def _entry(**kw):
 class TestSubmit:
     async def test_a_blank_message_is_refused(self):
         with pytest.raises(ValueError):
-            service.submit("bug", "   ")
+            service.submit("bug", "   ", email="sam@reply.co")
 
     async def test_an_unknown_kind_is_refused(self):
         with pytest.raises(ValueError):
-            service.submit("rant", "hello")
+            service.submit("rant", "hello", email="sam@reply.co")
 
     async def test_the_message_is_capped(self):
-        e = service.submit("feature", "x" * 50_000, issuer=False)
+        e = service.submit("feature", "x" * 50_000, email="sam@reply.co", issuer=False)
         assert len(e["message"]) == service.MAX_MESSAGE
 
     async def test_a_client_queues_it_in_the_outbox(self):
-        e = service.submit("bug", "It broke", issuer=False)
+        e = service.submit("bug", "It broke", email="sam@reply.co", issuer=False)
 
         assert [p["id"] for p in outbox.pending()] == [e["id"]]
         assert store.list_all() == []
 
     async def test_the_issuer_records_it_directly(self, channels):
-        e = service.submit("bug", "It broke", issuer=True)
+        e = service.submit("bug", "It broke", email="sam@reply.co", issuer=True)
         await asyncio.sleep(0.05)
 
         assert [r["id"] for r in store.list_all()] == [e["id"]]

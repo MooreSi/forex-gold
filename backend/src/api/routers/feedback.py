@@ -18,7 +18,9 @@ router = APIRouter(prefix="/api/feedback", tags=["feedback"])
 class FeedbackWrite(BaseModel):
     kind: str
     message: str
-    #: Optional, so the owner can reply directly. Older dashboards omit it.
+    #: Required so the owner can reply; the service refuses a blank one with a
+    #: reason. Defaults to "" so a dashboard that omits it gets that reason,
+    #: not a validation error.
     email: str = ""
 
 
@@ -30,8 +32,7 @@ class FeedbackSent(BaseModel):
 @router.post("", response_model=FeedbackSent)
 async def send(body: FeedbackWrite) -> FeedbackSent:
     try:
-        # The email only when given, so the call an older dashboard makes is
-        # exactly the call it always made.
+        # The email only when given; without one the service refuses it.
         entry = feedback_ctl.submit(body.kind, body.message,
                                     **({"email": body.email} if body.email else {}))
     except ValueError as exc:

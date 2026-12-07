@@ -61,6 +61,12 @@ class _AuthMixin:
         try:
             client = self._make_client(api_id, api_hash)
             await client.connect()
+            # Keep what we logged in with. The reader's config dict was read at
+            # startup, possibly before the user saved these, and the session
+            # restore and reconnect paths read it through _get_api_id() /
+            # _get_api_hash() (bugs/074).
+            self._cfg["telegram_api_id"]   = api_id
+            self._cfg["telegram_api_hash"] = api_hash
             if await client.is_user_authorized():
                 self._client       = client
                 self._auth_state   = AUTH_CONNECTED

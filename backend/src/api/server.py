@@ -46,6 +46,7 @@ from backend.src.api.routers import news as news_router
 from backend.src.api.routers import notifications as notifications_router
 from backend.src.api.routers import node as node_router
 from backend.src.api.routers import parsing as parsing_router
+from backend.src.api.routers import telegram_login as telegram_login_router
 from backend.src.api.routers import remote as remote_router
 from backend.src.api.routers import orb as orb_router
 from backend.src.api.routers import orders as orders_router
@@ -98,6 +99,7 @@ ROUTERS = (
     notifications_router.router,
     node_router.router,
     parsing_router.router,
+    telegram_login_router.router,
     remote_router.router,
     schedule_router.router,
     channel_loss_cap_router.router,

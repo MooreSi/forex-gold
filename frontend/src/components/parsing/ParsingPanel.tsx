@@ -10,6 +10,7 @@ import { DecisionLogSection } from "./internal/DecisionLogSection";
 import { LexiconSection } from "./internal/LexiconSection";
 import { MessageFeedSection } from "./internal/MessageFeedSection";
 import { ParsingSettingsSection } from "./internal/ParsingSettingsSection";
+import { ReaderLoginSection } from "./internal/ReaderLoginSection";
 import { ReaderStatusSection } from "./internal/ReaderStatusSection";
 import { SignalsSourcesSection } from "./internal/SignalsSourcesSection";
 import { UnrecognisedSection } from "./internal/UnrecognisedSection";
@@ -64,6 +65,7 @@ export function ParsingPanel() {
             settings={settings}
             controlTarget={String(data.control_target ?? "local")}
           />
+          <ReaderLoginSection reader={asObject(data.reader)} onChanged={c.state.refresh} />
           <Tabs.Root defaultValue="settings" className="flex min-h-0 flex-1 flex-col">
             <Tabs.List className="mb-3 flex gap-1 overflow-x-auto rounded-md border border-line bg-surface-2/60 p-1">
               {tabs.map((t) => (

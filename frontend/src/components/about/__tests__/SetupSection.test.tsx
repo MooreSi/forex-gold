@@ -105,6 +105,14 @@ describe("the instructions match this build", () => {
     expect(ALL).not.toMatch(/History tab/);
   });
 
+  it("names the Telegram login button the Parsing tab actually has (bugs/074)", () => {
+    // The guide said "click Authenticate"; there was no such button, and a
+    // user reported they could not add channels because of it.
+    expect(ALL).not.toMatch(/click Authenticate/);
+    expect(ALL).toMatch(/Send login code/);
+    expect(ALL).toMatch(/Load groups/);
+  });
+
   it("quotes this build's ports, not the original app's", () => {
     // 9000 and 9101 are the ORIGINAL app's bridge and EA ports. Both moved so
     // that the two apps can share a machine without one trading through the

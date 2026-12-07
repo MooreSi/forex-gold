@@ -48,7 +48,7 @@ export function ChannelsSection({ channels, onToggle, slots = [] }: ChannelsSect
     return (
       <EmptyState
         title="No channels configured"
-        hint="Add the channels to read under Settings → Telegram, then they appear here."
+        hint="Log in and assign a group to a slot in the Telegram channels card above. A channel appears here once its first message is stored."
       />
     );
   }

@@ -158,8 +158,9 @@ export const COMMON_SETUP: SetupCard[] = [
       "Click 'Create new application'. Any app name and short name will do (e.g. 'FOREX Reader'); the platform can be 'Desktop'.",
       "You are given an API ID (a number) and an API hash (a long string). Copy both.",
       "Enter them in Settings → Connections → Telegram reader with your phone number in international format (+441234567890), and save.",
-      "On the Parsing tab, click Authenticate and enter the code Telegram sends you.",
-      "Once authenticated, load the groups and assign the channels you want to the slots. Each channel's parsing, keywords and strategy are set on that same tab.",
+      "On the Parsing tab, the Telegram login card is just under the status tiles. Click 'Send login code', then type the code Telegram sends to your Telegram app and click 'Verify code'. If your account has a two-step verification password, it asks for that next.",
+      "Once connected, the same card becomes 'Telegram channels': click 'Load groups', pick a channel or group and a slot (up to three), and click 'Assign'. The slot starts listening straight away and is restored after a restart.",
+      "A channel appears under Parsing → Channels once its first message has been stored. Each channel's parsing, keywords and strategy are set on that tab.",
     ],
   },
   {

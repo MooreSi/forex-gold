@@ -109,3 +109,12 @@ describe("when there are none", () => {
     expect(screen.getByText("No channels configured")).toBeInTheDocument();
   });
 });
+
+describe("with no channels yet (bugs/074)", () => {
+  it("points at the login card on this tab, not a Settings screen that does not exist", () => {
+    render(<ChannelsSection channels={[]} onToggle={async () => {}} />);
+
+    expect(screen.queryByText(/Settings → Telegram/)).toBeNull();
+    expect(screen.getByText(/Telegram channels card above/i)).toBeInTheDocument();
+  });
+});

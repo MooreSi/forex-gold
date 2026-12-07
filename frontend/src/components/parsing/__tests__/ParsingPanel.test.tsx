@@ -449,3 +449,29 @@ describe("the live-execution gates", () => {
     expect(screen.queryByText(/do not travel between/)).not.toBeInTheDocument();
   });
 });
+
+describe("the Telegram login (bugs/074)", () => {
+  it("is on the tab, above the sub-tabs, when the reader has never logged in", async () => {
+    // The setup guide said "On the Parsing tab, click Authenticate"; from the
+    // React port until 2026-12-07 there was nothing to click.
+    state.reader = { auth_state: "disconnected" };
+    render(<ParsingPanel />);
+
+    const card = await screen.findByTestId("reader-login");
+    expect(within(card).getByRole("button", { name: /send login code/i })).toBeInTheDocument();
+  });
+
+  it("re-reads the tab's state after a login step", async () => {
+    state.reader = { auth_state: "disconnected" };
+    render(<ParsingPanel />);
+    const card = await screen.findByTestId("reader-login");
+    const before = fetchMock.mock.calls.filter((c) => String(c[0]).startsWith("/api/parsing/state")).length;
+
+    await userEvent.click(within(card).getByRole("button", { name: /send login code/i }));
+
+    await waitFor(() => {
+      const after = fetchMock.mock.calls.filter((c) => String(c[0]).startsWith("/api/parsing/state")).length;
+      expect(after).toBeGreaterThan(before);
+    });
+  });
+});

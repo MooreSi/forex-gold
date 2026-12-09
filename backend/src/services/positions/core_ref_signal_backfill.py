@@ -42,6 +42,9 @@ from backend.src.services.signals.parser import (
     is_format_ab_signal, is_gd2_message, parse_gd2_signal, parse_gold_signal,
     parse_limit_order_signal, _CURRENCY_RE,
 )
+from backend.src.services.signals.type_layout import (
+    is_type_layout_signal, parse_type_layout_signal,
+)
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +96,8 @@ def parse_stored_message(text: str, parser_fmt: str, sig_prefix: str = "") -> Op
     # whose whole purpose is to be the record of what the channels said
     # (docs/todo/bugs/061).
     looks_like_signal = (is_format_ab_signal(text, sig_prefix)
-                         or is_gd2_message(text))
+                         or is_gd2_message(text)
+                         or is_type_layout_signal(text))
 
     # Gated on the message being signal-shaped so ordinary chat naming a
     # pair is not refused as a foreign-currency signal -- the live path's
@@ -118,7 +122,12 @@ def parse_stored_message(text: str, parser_fmt: str, sig_prefix: str = "") -> Op
         if parsed:
             return parsed
     if is_gd2_message(text):
-        return parse_gd2_signal(text)
+        parsed = parse_gd2_signal(text)
+        if parsed:
+            return parsed
+    # Same position as in classify_and_parse: after Format A/B and GD2.
+    if is_type_layout_signal(text):
+        return parse_type_layout_signal(text)
     return None
 
 

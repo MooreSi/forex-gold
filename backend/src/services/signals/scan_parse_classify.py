@@ -43,6 +43,9 @@ from backend.src.services.signals.parser import (
     parse_limit_order_signal, parse_partial_any_format, parse_tp_sl_only,
     parse_format_ab_partial,
 )
+from backend.src.services.signals.type_layout import (
+    is_type_layout_signal, parse_type_layout_signal,
+)
 from backend.src.services.risk import expert_params
 
 log = logging.getLogger(__name__)
@@ -151,7 +154,8 @@ async def classify_and_parse(
     # DEFAULT for that channel's Immediate Market Entry flag. What it must
     # not do is decide which regexes a message is allowed to be measured
     # against.
-    _looks_like_signal = is_format_ab_signal(text, sig_prefix) or is_gd2_message(text)
+    _looks_like_signal = (is_format_ab_signal(text, sig_prefix) or is_gd2_message(text)
+                          or is_type_layout_signal(text))
 
     # Currency guard. Was inside the format_ab branch only, so a non-XAUUSD
     # signal arriving on a gd2-configured channel was never recorded or
@@ -169,6 +173,10 @@ async def classify_and_parse(
         parsed = parse_gold_signal(text)
     if not parsed and is_gd2_message(text):
         parsed = parse_gd2_signal(text)
+    # "Type: Sell / Entry: a / b / TPn: __ price / SL: __ price" (2026-12-09,
+    # signals/type_layout.py). Last, so it never shadows an older layout.
+    if not parsed and is_type_layout_signal(text):
+        parsed = parse_type_layout_signal(text)
     if parsed:
         return parsed
 

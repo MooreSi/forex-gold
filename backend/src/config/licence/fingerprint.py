@@ -184,6 +184,27 @@ def get_fingerprint() -> str:
         return f"FOREX-{hashlib.sha256(str(uuid.getnode()).encode()).hexdigest()[:32].upper()}"
 
 
+_memo: dict = {}
+
+
+def machine_fingerprint() -> str:
+    """`get_fingerprint()`, read from the hardware once per process.
+
+    For callers on a hot path. On Windows a read is up to six wmic /
+    PowerShell subprocesses; the header poll asked for one twice every five
+    seconds, on the event loop, and stalled client machines for up to 94 s
+    (admin console diagnostics, 2026-12-10). The hardware does not change
+    while the app runs, and the one run-time question this answers -- is this
+    the admin server -- is decided once at startup, so every later ask gets
+    the startup answer, including an incomplete read. Re-reading an
+    incomplete one would bring the stall back on the machines (VPSes with a
+    blank board serial) that produce it.
+    """
+    if "value" not in _memo:
+        _memo["value"] = get_fingerprint()
+    return _memo["value"]
+
+
 def get_sha256() -> str:
     """Return the full 64-char uppercase SHA256 hash used to compute the fingerprint.
     Matches the 'sha256' field in regoutput.json from KeyGen/Registration/collect.command."""

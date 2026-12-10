@@ -15,6 +15,7 @@ from backend.src.services.analytics import labels as _labels
 from backend.src.services.broker.ea_templates import TEMPLATE_OVERRIDE_PREFIX as _TEMPLATE_OVERRIDE_PREFIX
 from backend.src.services.telegram import _open_details
 from backend.src.utils.models import STRATEGY_NAMES, STRATEGY_SCALE_OUT
+from backend.src.utils.tls_context import shared_ssl_context_async as _tls
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +129,7 @@ BOT_COMMANDS = [
 async def register_commands(token: str) -> None:
     """Register bot commands with Telegram so they appear in the slash-command menu."""
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, verify=await _tls()) as client:
             await client.post(
                 f"https://api.telegram.org/bot{token}/setMyCommands",
                 json={"commands": [{"command": c, "description": d} for c, d in BOT_COMMANDS]},
@@ -195,7 +196,7 @@ async def send_message(text: str, trade_id: Optional[str] = None, event_type: st
     if reply_markup:
         payload["reply_markup"] = reply_markup
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, verify=await _tls()) as client:
             r = await client.post(url, json=payload)
             ok = r.status_code == 200
 

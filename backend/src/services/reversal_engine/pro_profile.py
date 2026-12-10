@@ -105,7 +105,10 @@ def build_profile(force: bool = False) -> Optional[dict]:
     """Median pro-entry conditions per direction, or None when not yet
     trustworthy. Cached, since this reads the whole snapshot table."""
     now = time.time()
-    if not force and _cache["profile"] is not None and now - _cache["ts"] < _CACHE_TTL:
+    # `ts` set means an answer is held -- None ("not ready") included. Testing
+    # `profile is not None` re-read the whole corpus on every call below the
+    # gates, on the event loop (stalls to 1.7 s, 2026-12-10).
+    if not force and _cache["ts"] and now - _cache["ts"] < _CACHE_TTL:
         return _cache["profile"]
 
     try:

@@ -41,9 +41,13 @@ _ENV_OVERRIDE = "FOREX_ADMIN_MACHINE_FINGERPRINT"
 
 def _read_fingerprint() -> str:
     """This machine's hardware fingerprint. A seam, so a test can say which
-    machine it is without owning the hardware."""
-    from backend.src.config.licence.fingerprint import get_fingerprint
-    return get_fingerprint()
+    machine it is without owning the hardware.
+
+    The memoised read: this is asked on every header poll, and a fresh read on
+    Windows is several wmic / PowerShell subprocesses on the event loop.
+    """
+    from backend.src.config.licence.fingerprint import machine_fingerprint
+    return machine_fingerprint()
 
 
 def expected_fingerprint() -> str:

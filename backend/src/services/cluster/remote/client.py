@@ -752,7 +752,7 @@ async def _connect_loop() -> None:
                     now = time.time()
                     if now - last_status > 60:
                         try:
-                            await ws.send(json.dumps(_build_status(
+                            await ws.send(json.dumps(await asyncio.to_thread(_build_status,
                                 await _broker_positions.broker_position_count())))
                         except Exception:
                             break

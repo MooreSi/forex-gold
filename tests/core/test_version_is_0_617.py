@@ -1,9 +1,8 @@
-"""The running build reports 0.616 "Bug fixes, security enhancements and general
+"""The running build reports 0.617 "Bug fixes, security enhancements and general
 improvements", from one source, everywhere.
 
-It replaces the 0.615 "Analytics, more AI providers and news on the charts"
-pin (owner, 2026-11-06) with the same assertions: the release moved, so the
-pin moves with it, as it did from 0.614 to 0.615. Nothing in the app compares versions numerically, so
+It replaces the 0.616 pin (2026-12-10) with the same assertions: the release
+moved, so the pin moves with it, as it did from 0.615 to 0.616. Nothing in the app compares versions numerically, so
 the string is all that matters.
 
 "Everywhere" is the part with teeth. v0.42's own release notes record that
@@ -24,8 +23,8 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
 class TestTheReleaseItself:
-    def test_the_head_entry_is_0_616(self):
-        assert vh.RELEASES[0][0] == "v0.616"
+    def test_the_head_entry_is_0_617(self):
+        assert vh.RELEASES[0][0] == "v0.617"
 
     def test_it_is_called_bug_fixes_security_and_general_improvements(self):
         assert vh.RELEASES[0][1] == "Bug fixes, security enhancements and general improvements"
@@ -45,32 +44,33 @@ class TestTheReleaseItself:
 
     def test_the_previous_release_is_still_there(self):
         """A version bump must not eat the history it is a history of."""
-        assert vh.RELEASES[1][0] == "v0.615"
-        assert vh.RELEASES[2][0] == "v0.614"
-        assert vh.RELEASES[3][0] == "v0.613"
-        assert vh.RELEASES[4][0] == "v0.612"
-        assert vh.RELEASES[5][0] == "v0.611"
-        assert vh.RELEASES[6][0] == "v0.61"
-        assert vh.RELEASES[7][0] == "v0.6"
-        assert len(vh.RELEASES) >= 18
+        assert vh.RELEASES[1][0] == "v0.616"
+        assert vh.RELEASES[2][0] == "v0.615"
+        assert vh.RELEASES[3][0] == "v0.614"
+        assert vh.RELEASES[4][0] == "v0.613"
+        assert vh.RELEASES[5][0] == "v0.612"
+        assert vh.RELEASES[6][0] == "v0.611"
+        assert vh.RELEASES[7][0] == "v0.61"
+        assert vh.RELEASES[8][0] == "v0.6"
+        assert len(vh.RELEASES) >= 19
 
 
 class TestEveryReporterAgrees:
     def test_the_derived_version(self):
-        assert vh.__version__ == "0.616"
+        assert vh.__version__ == "0.617"
 
     def test_the_settings_and_about_reporter(self):
-        assert system_controller.app_version() == "0.616"
+        assert system_controller.app_version() == "0.617"
 
     def test_the_reporter_the_admin_console_reads(self):
         """This is the one that goes out over the HELLO handshake. It reported
         a stale version once already."""
-        assert remote_controller.app_version() == "0.616"
+        assert remote_controller.app_version() == "0.617"
 
     def test_the_VERSION_file_fallback(self):
         """For callers that cannot import the package. It is derived, not
         hand-maintained -- importing version_history rewrites it."""
-        assert (REPO / "VERSION").read_text(encoding="utf-8").strip() == "0.616"
+        assert (REPO / "VERSION").read_text(encoding="utf-8").strip() == "0.617"
 
     def test_they_all_agree(self):
         """The actual property. Any single one of these being right while
@@ -84,8 +84,8 @@ class TestEveryReporterAgrees:
 
 
 class TestTheChangelog:
-    def test_it_has_a_0_616_entry(self):
+    def test_it_has_a_0_617_entry(self):
         head = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")[:400]
 
-        assert "v0.616" in head
+        assert "v0.617" in head
         assert "Bug fixes, security enhancements and general improvements" in head

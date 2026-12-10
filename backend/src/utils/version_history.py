@@ -7,6 +7,42 @@
 
 RELEASES: list[tuple] = [
     (
+        "v0.617",
+        "Bug fixes, security enhancements and general improvements",
+        "blue",
+        "",
+        [
+            "Bug fixes: the Telegram reader login is back on the Parsing tab, "
+            "so a new install can connect and add channels again. It had no "
+            "button since the dashboard moved to React.",
+            "Bug fixes: teaching the parser on the Questions tab works. Every "
+            "click used to fail; now you type what an unread message meant and "
+            "the app learns that channel's layout from the message itself.",
+            "Bug fixes: Reversal virtual trades run on the EA template they are "
+            "stamped with, follow the EA's own stop and fill rules, and are "
+            "scored and stated in R on that template's stop, so the chance "
+            "benchmark no longer reads worse than chance by mistake.",
+            "Bug fixes: when open risk would pass the daily loss limit the "
+            "status badge says Daily Loss Limit: Entries Blocked rather than "
+            "Trading Active, and Resume lifts that hold for the rest of the day.",
+            "Bug fixes: Retrain on the Signal Generator panel refits the model "
+            "on the node the panel shows, which is the VPS in Remote mode.",
+            "Security enhancements: a learned parsing rule never fires on a "
+            "message naming another instrument, and a rule is saved only if it "
+            "reads its message back exactly as you described it.",
+            "General improvements: signals written as Type: Sell / Entry: "
+            "3777 / 3782 / TP1: __ 3770 / SL: __ 3890 are read, including when "
+            "the levels arrive in a second message or by an edit.",
+            "General improvements: the Reversal Engine can refuse chosen level "
+            "types in the Asian session only, through a new setting that is "
+            "empty by default.",
+            "General improvements: the Feedback popup asks for your email so "
+            "every message can be answered, tells you when your feedback is "
+            "marked Completed, and lights the admin node's title bar when new "
+            "feedback arrives.",
+        ],
+    ),
+    (
         "v0.616",
         "Bug fixes, security enhancements and general improvements",
         "blue",

@@ -1,3 +1,47 @@
+## v0.617 — Bug fixes, security enhancements and general improvements (2026-12-10)
+
+The About screen carries the user-facing summary; this is the engineering
+record. 16 commits since v0.616, plus this release's own.
+
+**Bug fixes**
+- Telegram reader login restored (bugs/074): Parsing tab card ->
+  `api/routers/telegram_login.py` -> `services/telegram/login.py`. The React
+  port had deleted the only callers of `send_code` / `verify_code` /
+  `verify_2fa` / `get_groups` / `select_group`.
+- Questions tab teaching: `/api/parsing/unrecognised/resolve` forwarded
+  `(channel, rule)` to a six-argument repo function and answered 500 on every
+  click. New `POST /api/parsing/unrecognised/teach` -> `channels/teaching.py`
+  -> `channels/rule_builder.py`, a deterministic builder that finds the
+  operator's values in the stored message, writes the five-pattern rule from
+  their labels, and saves it only if it reads them back. "Close everything"
+  and "Move to breakeven" answers removed; nothing read a learned rule of
+  either kind.
+- Virtual trades: `TickWalk` follows ManageTemplate/MoveSl; Reversal virtual
+  trades walk their stamped template; ledger R and the chance benchmark use
+  the template's stop (`virtual_risk_pts`).
+- `trading_status.badge()` state `daily_loss` for the open-risk refusal;
+  Resume waives that check until the trading day ends.
+- Pro-signal retrain goes through `_from_engine_node`.
+
+**Security enhancements**
+- `signals/_instrument.py`: `parse_with_learned_rules` and the Type layout
+  refuse a message naming another pair or index. A taught rule takes its text
+  and channel from the stored row, never from the browser.
+
+**General improvements**
+- `signals/type_layout.py`: "Type / Entry / TPn: __ price / SL: __ price",
+  last in `classify_and_parse`, the REF backfill, `handle_signal_edit` and the
+  standby display parser; partial and levels-only follow-up for split
+  signals. `apply_learned_rule` takes an optional per-line `tp_pattern`.
+- `re_asian_blocked_level_types` (migration 66, empty by default).
+- Feedback: required reply email, Completed notice to the sender
+  (`MSG_FEEDBACK_ASK` / `MSG_FEEDBACK_DONE`), unread alert on the admin node.
+
+**Not done or not yet exercised**
+- No demo session has run a taught rule or a Type-layout signal end to end.
+- A Type-layout follow-up sent as a separate message completes a held entry
+  only with "TP/SL in Second Message" on; with it off, only an edit does.
+
 ## v0.616 — Bug fixes, security enhancements and general improvements (2026-11-06)
 
 The About screen carries the user-facing summary; this is the engineering

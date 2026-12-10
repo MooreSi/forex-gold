@@ -85,6 +85,9 @@ EXPECTED_DEFAULTS = {
     "re_stack_guard_pts":      3.0,    # _already_open's 3.0 tolerance
     "re_skip_born_in_zone":    0,
     "re_cancel_broken_pending": 0,
+    "re_ml_live_gate":         1,      # _ML_BLOCK_THRESHOLD gate always on
+    "re_daily_stop_r":         0.0,    # no daily stop in R existed
+    "re_ml_template_era_only": 0,      # every closed row trained
 }
 
 

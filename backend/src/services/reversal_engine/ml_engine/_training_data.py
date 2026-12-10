@@ -180,10 +180,41 @@ def _get_training_set():
         # (docs/todo/026). Off, this is `rows` itself.
         from backend.src.services.ml_merge import union as _merge
         rows = _merge.with_imported("re", rows)
+        if _template_era_only():
+            rows = [r for r in rows if on_trading_geometry(r)]
         return training_set_from_rows(rows, vol_on, decay_on, executed_on)
     except Exception as exc:
         _log.debug("[RE-ML] training data error: %s", exc)
         return [], [], None
+
+
+def _template_era_only() -> bool:
+    """Expert Tunable re_ml_template_era_only (owner, 2026-12-10). Off on any
+    failure, which trains on every row as before."""
+    try:
+        from backend.src.services.risk import expert_params
+        return bool(expert_params.get("re_ml_template_era_only"))
+    except Exception:
+        return False
+
+
+def on_trading_geometry(row: dict) -> bool:
+    """Was this row's label produced by the geometry that actually trades?
+
+    An executed row (closed by its EA template at the broker), or a virtual
+    row walked on its template (docs/todo/030). A virtual row run on the
+    engine's own 50/30/20 ladder is not: its realised R answers a different
+    question from the one the live trades ask."""
+    if row.get("live_exec_status") == "executed":
+        return True
+    raw = row.get("virtual_exit_json")
+    if not raw:
+        return False
+    try:
+        plan = json.loads(raw)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(plan, dict) and plan.get("model") == "template"
 
 
 def training_set_from_rows(rows: list, vol_on: bool, decay_on: bool,

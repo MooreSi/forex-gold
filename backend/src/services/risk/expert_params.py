@@ -269,6 +269,35 @@ EXPERT_PARAMS: list[ExpertParam] = [
              "already staged are never cancelled this way. 0 keeps the 2-hour "
              "expiry only.",
     ),
+    # New 2026-12-10, owner's decisions (reversal_engine/live_gates.py and
+    # ml_engine/_training_data.py). Defaults are the shipped behaviour.
+    ExpertParam(
+        key="re_ml_live_gate", label="ML gate can refuse live trades",
+        default=1, min=0, max=1, unit="0/1", domain="Reversal Engine entry",
+        integer=True,
+        desc="1 refuses a live trade when the ML model predicts a loss. 0 takes "
+             "the ML gate out of the live path: the model still scores every "
+             "signal and the shadow log records what it would have done. Its "
+             "AUC has been 0.48-0.49, no better than a coin.",
+    ),
+    ExpertParam(
+        key="re_daily_stop_r", label="Daily stop (R lost today)",
+        default=0.0, min=0.0, max=20.0, unit="R", domain="Reversal Engine entry",
+        desc="Once today's closed Reversal Engine trades sum to this many R "
+             "lost, no new live trade opens until the trading day ends. 0 is "
+             "off. Counted in R, so it means the same at any lot size. Open "
+             "trades are not counted.",
+    ),
+    ExpertParam(
+        key="re_ml_template_era_only", label="ML trains on the trading geometry only",
+        default=0, min=0, max=1, unit="0/1", domain="Reversal Engine entry",
+        integer=True,
+        desc="1 trains the Reversal ML only on outcomes from the geometry that "
+             "actually trades: virtual trades walked on their EA template, and "
+             "executed trades. Rows scored on the engine's own 50/30/20 ladder "
+             "are left out, since their labels mean something else. Fewer "
+             "rows; 0 trains on everything as before.",
+    ),
 ]
 
 _SPECS: dict[str, ExpertParam] = {p.key: p for p in EXPERT_PARAMS}

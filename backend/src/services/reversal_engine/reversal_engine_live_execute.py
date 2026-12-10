@@ -69,6 +69,15 @@ class _LiveExecuteMixin:
                 re_db.update_live_exec(sig["id"], status="skipped:live_disabled")
                 return
 
+            # Daily stop in R (owner, 2026-12-10). Off unless re_daily_stop_r
+            # is set; fails open. Virtual tracking continues.
+            from backend.src.services.reversal_engine import live_gates
+            _r_stop = live_gates.daily_r_stop_reason()
+            if _r_stop:
+                re_db.update_live_exec(sig["id"], status="skipped:daily_r_stop")
+                _log.info("[RE-Engine] %s -- skipped %s", _r_stop, sig.get("signal_ref"))
+                return
+
             # Settings > Latency (docs/todo/006). No creation stamp: a Reversal
             # signal waits for price to reach its zone, which is market time.
             _lt_key = f"re:{sig.get('id')}"
@@ -366,6 +375,7 @@ class _LiveExecuteMixin:
                                    if _caps.entry_trigger_config(rs) is not None else None),
                 "liquidity_blocked": bool(_liq_reason),
                 "structural_refusals": _structural,
+                "ml_gate_on": live_gates.ml_gate_enabled(),
             })
             # Scheduled, never awaited: its bridge call must not sit in front
             # of the order. It runs at the order path's next await.
@@ -417,7 +427,8 @@ class _LiveExecuteMixin:
                 return
 
             # ML gate: block live execution when predicted R-multiple < 0 (expected loss)
-            if fresh_prob is not None and float(fresh_prob) < _ML_BLOCK_THRESHOLD:
+            # Switchable since 2026-12-10 (re_ml_live_gate; live_gates).
+            if live_gates.ml_gate_blocks(fresh_prob, _ML_BLOCK_THRESHOLD):
                 re_db.update_live_exec(sig["id"], status="ml_skipped")
                 _log.info("[RE-Engine] ML gate blocked live exec (predicted_R=%.3f)", float(fresh_prob))
                 return

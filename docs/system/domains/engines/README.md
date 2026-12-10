@@ -1038,3 +1038,30 @@ Not done here, because each changes what the live ML gate decides and so needs
 the owner and a demo session: scoring the creation-time vector instead of the
 fill-time one, training on executed rows, and relabelling `edge_model` on the
 template actually trading.
+
+## The ML gate's switch, the daily stop in R, and template-era training (2026-12-10)
+
+Owner's decisions after the 2026-12-10 review, each an Expert Tunable under
+"Reversal Engine entry" whose default is the shipped behaviour; the owner's
+values are set as settings, not in code:
+
+- `re_ml_live_gate` (1). 0 takes the ML gate out of the live path
+  (`live_gates.ml_gate_blocks`). The model still scores every signal, still
+  re-ranks the top three candidates at creation, and the shadow log still
+  records "ML floor 0.50". With it off, the "live (champion)" variant drops its
+  ML floor too (`ctx["ml_gate_on"]`), or it would stop describing live. The
+  champion's history therefore mixes both regimes from the day it is switched.
+- `re_daily_stop_r` (0 = off). Sum of net P&L over `initial_risk` for
+  `tg_source='Reversal Engine'` trades closed since the trading day's start
+  (`governor.calendar_day_start_ts`), read through a `mode=ro` connection
+  (`daily_r_repo`). At or past -limit, `_try_live_execute` returns with
+  `skipped:daily_r_stop` before any order. Open trades are not counted. Fails
+  open on a read error. It is independent of the 4% daily loss limit.
+- `re_ml_template_era_only` (0). 1 trains only on rows whose label came from
+  the geometry that trades: executed rows and virtual rows walked on their
+  template (`virtual_exit_json.model == "template"`, from 2026-11-07). Applied
+  in `_get_training_set` after the merge, so imported rows are filtered too;
+  the merge's benefit check (`training_set_from_rows`) is unchanged.
+
+Already on before this, so not repeated: `re_ml_learn_from_executed` and
+`re_ml_time_decay_enabled` (both 1 on the VPS at 2026-12-10).

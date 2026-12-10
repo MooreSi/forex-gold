@@ -97,7 +97,10 @@ def decide(variant: Variant, ctx: dict) -> tuple[bool, str]:
     """
     why: list[str] = []
     ml = ctx.get("ml_prob")
-    if (variant.min_ml_prob is not None and ml is not None
+    # The champion describes live: with the ML gate out of the live path
+    # (re_ml_live_gate 0) it carries no ML floor either.
+    ml_floor_applies = not (variant.is_champion and ctx.get("ml_gate_on") is False)
+    if (variant.min_ml_prob is not None and ml is not None and ml_floor_applies
             and float(ml) < variant.min_ml_prob):
         why.append(f"ML {float(ml):.3f} below floor {variant.min_ml_prob:.2f}")
 

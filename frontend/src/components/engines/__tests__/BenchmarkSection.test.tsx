@@ -86,6 +86,23 @@ describe("BenchmarkSection", () => {
     expect(screen.getByText(/No closed signals/i)).toBeInTheDocument();
   });
 
+  it("shows the z that allows for overlapping signals beside the plain one", () => {
+    // 2026-12-10: signals on the same move win or lose together, so the plain
+    // z overstates the evidence. The clustered one is the honest size of it.
+    const clustered = { ...REPORT, all: { ...WINDOW_ALL,
+      overall: { ...WINDOW_ALL.overall, z_clustered: -0.81 } } };
+    render(<BenchmarkSection benchmark={clustered} />);
+    const overall = screen.getByTestId("benchmark-overall");
+    expect(overall).toHaveTextContent("-1.73");
+    expect(overall).toHaveTextContent("-0.81");
+    expect(overall).toHaveTextContent(/overlapping/i);
+  });
+
+  it("says nothing about overlap when the clustered z was not computed", () => {
+    render(<BenchmarkSection benchmark={REPORT} />);
+    expect(screen.getByTestId("benchmark-overall")).not.toHaveTextContent(/overlapping/i);
+  });
+
   it("a missing AUC is a dash, not 0.000", () => {
     const noAuc = { ...REPORT, all: { ...WINDOW_ALL, ml_auc: { n: 0, auc: null } } };
     render(<BenchmarkSection benchmark={noAuc} />);

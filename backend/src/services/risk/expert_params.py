@@ -225,6 +225,50 @@ EXPERT_PARAMS: list[ExpertParam] = [
              "higher stops an ADX sitting on a cutoff from flipping "
              "templates (and paying for an AI review) every minute.",
     ),
+
+    # ── Reversal Engine entry ────────────────────────────────────────────
+    # New 2026-12-10 from the engine review (reversal_engine/entry_guards.py).
+    # Each default is the behaviour that shipped before it. The "structural
+    # guards" shadow variant measures the three creation-time ones switched
+    # on, so read its row on the Reversal panel before moving any of them.
+    ExpertParam(
+        key="re_round_bias_bypass", label="Round levels may fade the H1 bias",
+        default=1, min=0, max=1, unit="0/1", domain="Reversal Engine entry",
+        integer=True,
+        desc="1 lets a round_5/round_10 level be faded against the H1 bias, as "
+             "any level scoring 0.75+ may. Round levels score 0.88-0.95, so at "
+             "1 the bias filter never applies to them, and they are the worst "
+             "level types against chance. 0 refuses them against the bias. "
+             "Changes which signals become trades.",
+    ),
+    ExpertParam(
+        key="re_stack_guard_pts", label="Same-direction stacking distance",
+        default=3.0, min=3.0, max=15.0, unit="pts",
+        domain="Reversal Engine entry",
+        desc="A new signal is refused when an open signal in the same "
+             "direction sits within this many points of its level. At 3 a "
+             "round level 5 points away passes, so a trend can stack BUYs down "
+             "successive round levels. 5.5 covers one round step. Higher "
+             "trades less often.",
+    ),
+    ExpertParam(
+        key="re_skip_born_in_zone", label="Refuse signals born inside their zone",
+        default=0, min=0, max=1, unit="0/1", domain="Reversal Engine entry",
+        integer=True,
+        desc="1 refuses a signal whose entry zone already contains price when "
+             "it is created; such a signal fills on the next 5-second poll. "
+             "0 keeps today's behaviour. Changes which signals become trades.",
+    ),
+    ExpertParam(
+        key="re_cancel_broken_pending", label="Cancel pending signals whose level broke",
+        default=0, min=0, max=1, unit="0/1", domain="Reversal Engine entry",
+        integer=True,
+        desc="1 expires a pending signal once price is beyond the far side of "
+             "its zone (below a BUY's, above a SELL's), instead of letting it "
+             "fill on a retest from the wrong side. Signals with broker legs "
+             "already staged are never cancelled this way. 0 keeps the 2-hour "
+             "expiry only.",
+    ),
 ]
 
 _SPECS: dict[str, ExpertParam] = {p.key: p for p in EXPERT_PARAMS}

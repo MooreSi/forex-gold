@@ -79,6 +79,12 @@ EXPECTED_DEFAULTS = {
     # New 2026-10-11 (docs/todo/016). 1 = act on the first tick that reads a
     # new regime, which is what core_auto_template did before it existed.
     "auto_regime_min_dwell_ticks": 1,
+    # New 2026-12-10 (reversal_engine/entry_guards.py). Each default is the
+    # inline rule it replaced, so an upgrade trades the same.
+    "re_round_bias_bypass":    1,      # score >= 0.75 bypass, round levels included
+    "re_stack_guard_pts":      3.0,    # _already_open's 3.0 tolerance
+    "re_skip_born_in_zone":    0,
+    "re_cancel_broken_pending": 0,
 }
 
 

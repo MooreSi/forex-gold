@@ -13,6 +13,10 @@ is a different moment and would answer a different question, and a shadow
 that makes its own bridge calls costs latency on the live path it exists to
 shadow.
 
+The one exception is "sweep reclaimed", which reads M1 candles: it runs as a
+task scheduled after the decision (never awaited on the order path) and is
+recorded with `record_one`.
+
 Recording never raises. This sits on the order path, and a measurement must
 never cost a trade its execution.
 """
@@ -40,6 +44,11 @@ class Variant:
     meta_threshold: Optional[float] = None
     require_trigger: bool = False
     respect_liquidity: bool = False
+    # Refuse when any creation-time entry guard would have (entry_guards).
+    respect_structure: bool = False
+    # Take only when the level was swept and reclaimed on M1 before the
+    # fill. Measured after the order by `record_one`, never on the order path.
+    require_sweep: bool = False
     is_champion: bool = False
 
 
@@ -52,7 +61,27 @@ DEFAULT_VARIANTS: tuple[Variant, ...] = (
     Variant("trigger confirmed", require_trigger=True),
     Variant("liquidity aware", respect_liquidity=True),
     Variant("meta 0.55", meta_threshold=0.55),
+    Variant("structural guards", respect_structure=True),
 )
+
+# Challengers whose fact is established AFTER the fill (record_one), so
+# record_all never writes them. Reported beside the others.
+SWEEP_VARIANT = "sweep reclaimed"
+MEASURED_AFTER: tuple[Variant, ...] = (Variant(SWEEP_VARIANT, require_sweep=True),)
+ALL_VARIANTS: tuple[Variant, ...] = DEFAULT_VARIANTS + MEASURED_AFTER
+
+
+def _unmeasured(variant: Variant, ctx: dict) -> bool:
+    """The fact this variant reads was never established for this signal.
+
+    Such a variant records NO row rather than a take. "trigger confirmed" was
+    fed a trigger that never ran while the owner's gate was off, so it took
+    2,236 of 2,236 signals and read as a finding (2026-12-10 review)."""
+    if variant.require_trigger and ctx.get("trigger_passed") is None:
+        return True
+    if variant.require_sweep and ctx.get("sweep_reclaimed") is None:
+        return True
+    return False
 
 
 def decide(variant: Variant, ctx: dict) -> tuple[bool, str]:
@@ -84,6 +113,12 @@ def decide(variant: Variant, ctx: dict) -> tuple[bool, str]:
     if variant.respect_liquidity and ctx.get("liquidity_blocked"):
         why.append("inside a liquidity window")
 
+    if variant.respect_structure and ctx.get("structural_refusals"):
+        why.extend(str(r) for r in ctx["structural_refusals"])
+
+    if variant.require_sweep and ctx.get("sweep_reclaimed") is False:
+        why.append("level not swept and reclaimed")
+
     return (False, "; ".join(why)) if why else (True, "")
 
 
@@ -98,12 +133,29 @@ def record_all(signal_ref: str, ctx: dict, variants=DEFAULT_VARIANTS) -> None:
     if not signal_ref:
         return
     for v in variants:
+        if _unmeasured(v, ctx):
+            continue
         try:
             take, reason = decide(v, ctx)
             _insert(signal_ref, v.name, take, reason)
         except Exception as e:                    # noqa: BLE001
             log.debug("[RE-Engine] shadow record failed for %s: %s", v.name, e)
             return
+
+
+def record_one(signal_ref: str, variant_name: str, ctx: dict,
+               variants=ALL_VARIANTS) -> None:
+    """One variant's row, for a fact established after the others were
+    recorded. Never raises, records nothing for an unknown or unmeasured
+    variant."""
+    v = next((v for v in variants if v.name == variant_name), None)
+    if not signal_ref or v is None or _unmeasured(v, ctx):
+        return
+    try:
+        take, reason = decide(v, ctx)
+        _insert(signal_ref, v.name, take, reason)
+    except Exception as e:                        # noqa: BLE001
+        log.debug("[RE-Engine] shadow record failed for %s: %s", v.name, e)
 
 
 def decisions_for(signal_ref: str) -> list[dict]:
@@ -151,7 +203,7 @@ def _live_names(variants) -> set:
     return {v.name for v in variants}
 
 
-def report(variants=DEFAULT_VARIANTS) -> list[dict]:
+def report(variants=ALL_VARIANTS) -> list[dict]:
     """Each variant's realised expectancy over the trades it would have
     taken, and what it avoided by skipping.
 
@@ -215,7 +267,7 @@ def history(limit: int = 100) -> list[dict]:
     A pass-through to the repo for the SQL, deliberately: a controller may not
     reach a repo directly.
     """
-    live = _live_names(DEFAULT_VARIANTS)
+    live = _live_names(ALL_VARIANTS)
     out = []
     for r in shadow_repo.recent_decisions(limit):
         if r["variant"] not in live:
@@ -234,7 +286,7 @@ def ledger(limit: int = 50) -> list[dict]:
     and the owner read the same "-$558.40" down a column as invented figures
     (2026-10-02). `limit` counts signals, not decision rows.
     """
-    live = _live_names(DEFAULT_VARIANTS)
+    live = _live_names(ALL_VARIANTS)
     rows = shadow_repo.ledger_rows(limit)
     by_ref: dict[str, dict] = {}
     for r in rows:

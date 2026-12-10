@@ -39,6 +39,9 @@ from typing import Iterable, Optional, Sequence
 Z_BAR = 3.0
 MIN_N = 100
 RECENT_DAYS = 14
+# `z_clustered` needs this many distinct UTC hours: a cluster-robust variance
+# over a handful of clusters is noise, and None says so.
+MIN_CLUSTERS = 30
 
 
 # How finely `_lock_in_geometry` walks a template towards its last target.
@@ -96,8 +99,8 @@ def score(rows: Sequence[dict]) -> dict:
     n = len(pairs)
     if n == 0:
         return {"n": 0, "expected_win_pct": None, "actual_win_pct": None,
-                "excess_pct": None, "z": None, "mean_net": None,
-                "verdict": "too few"}
+                "excess_pct": None, "z": None, "z_clustered": None,
+                "mean_net": None, "verdict": "too few"}
     wins = sum(1 for _, r in pairs if r.get("outcome") == "win")
     expected = sum(p for p, _ in pairs)
     var = sum(p * (1 - p) for p, _ in pairs)
@@ -110,9 +113,31 @@ def score(rows: Sequence[dict]) -> dict:
         "actual_win_pct": round(100.0 * wins / n, 2),
         "excess_pct": round(100.0 * (wins - expected) / n, 2),
         "z": None if z is None else round(z, 2),
+        "z_clustered": _z_clustered(pairs),
         "mean_net": round(sum(nets) / len(nets), 2) if nets else None,
         "verdict": _verdict(n, z),
     }
+
+
+def _z_clustered(pairs: list) -> Optional[float]:
+    """z with the excess wins summed per UTC hour before taking the variance.
+
+    Signals raised on the same move win or lose together, so treating each as
+    an independent coin understates the variance and overstates |z| (2026-12-10
+    review: four copies of one signal double the plain z). Summing each hour's
+    wins-minus-expected first and squaring per hour is the cluster-robust
+    estimate; with one signal per hour it equals the plain one on average.
+    The verdict stays on the plain z; this is reported beside it."""
+    by_hour: dict[int, float] = {}
+    for p, r in pairs:
+        hour = int(_when(r) // 3600)
+        by_hour[hour] = by_hour.get(hour, 0.0) + ((1.0 if r.get("outcome") == "win" else 0.0) - p)
+    if len(by_hour) < MIN_CLUSTERS:
+        return None
+    var = sum(e * e for e in by_hour.values())
+    if var <= 0:
+        return None
+    return round(sum(by_hour.values()) / math.sqrt(var), 2)
 
 
 def _bias_alignment(row: dict) -> str:

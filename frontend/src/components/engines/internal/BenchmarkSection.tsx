@@ -12,6 +12,9 @@ interface Group {
   actual_win_pct: number | null;
   excess_pct: number | null;
   z: number | null;
+  // Excess wins summed per UTC hour first: signals on one move win or lose
+  // together, so the plain z overstates the evidence. Absent on old payloads.
+  z_clustered?: number | null;
   mean_net: number | null;
   verdict: string;
 }
@@ -99,7 +102,11 @@ export function BenchmarkSection({ benchmark }: { benchmark: unknown }) {
         {overall.n} simulated signals: chance says{" "}
         <span className="num font-semibold">{pct(overall.expected_win_pct)}</span>, the
         engine won <span className="num font-semibold">{pct(overall.actual_win_pct)}</span>{" "}
-        (z <span className="num">{fixed(overall.z, 2)}</span>) —{" "}
+        (z <span className="num">{fixed(overall.z, 2)}</span>
+        {typeof overall.z_clustered === "number" && (
+          <>; <span className="num">{fixed(overall.z_clustered, 2)}</span> allowing
+            for overlapping signals</>
+        )}) —{" "}
         <span className={cn("font-semibold", VERDICT_TONE[overall.verdict ?? ""] ?? "text-ink-1")}>
           {overall.verdict}
         </span>

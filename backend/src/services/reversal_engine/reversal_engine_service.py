@@ -42,6 +42,7 @@ from backend.src.services.reversal_engine import ml_engine as re_ml
 from backend.src.services.reversal_engine import re_macro
 from backend.src.services.reversal_engine import decision_snapshot as _decisions
 from backend.src.services.reversal_engine import cycle_setup as _setup
+from backend.src.services.reversal_engine import entry_guards
 from backend.src.services.risk import capability_gates as _caps
 from backend.src.services.reversal_engine import signal_generator as sg
 from backend.src.services.reversal_engine.reversal_engine_correlate import _CorrelationMixin
@@ -392,10 +393,7 @@ class ReversalEngine(_ManagementMixin, _CorrelationMixin, _LiveExecuteMixin):
                 continue
             direction = level["direction"]
 
-            # Bias filter: strong bias override -- don't fight it
-            if htf == "bullish" and direction == "SELL" and level["score"] < 0.75:
-                continue
-            if htf == "bearish" and direction == "BUY" and level["score"] < 0.75:
+            if entry_guards.bias_blocks(htf, direction, level):
                 continue
 
             # Per-level cooldown
@@ -429,6 +427,8 @@ class ReversalEngine(_ManagementMixin, _CorrelationMixin, _LiveExecuteMixin):
 
             sig_data = sg.build_signal(level, direction, context)
             sig_data["strategy"] = self._active_strategy()
+            if entry_guards.skip_born_in_zone() and entry_guards.born_in_zone(sig_data, price):
+                continue
 
             # ML-only context -- NOT real re_signals columns, so this must
             # stay a separate dict from sig_data. create_signal() builds its
@@ -600,6 +600,10 @@ class ReversalEngine(_ManagementMixin, _CorrelationMixin, _LiveExecuteMixin):
                 self._notify_refresh()
                 continue
 
+            if status == "pending" and entry_guards.should_cancel_pending(sig, price):
+                re_db.expire_signal(sig_id, "level_broken")
+                self._notify_refresh()
+                continue
             # Pending -> trigger when price enters zone
             if status == "pending":
                 if entry_lo <= price <= entry_hi:
@@ -724,12 +728,9 @@ class ReversalEngine(_ManagementMixin, _CorrelationMixin, _LiveExecuteMixin):
         return False
 
     def _already_open(self, direction: str, level_price: float) -> bool:
-        """True if there's already an open signal for this direction+level."""
-        for s in re_db.get_open_signals():
-            if (s.get("direction") == direction
-                    and abs(float(s.get("level_price", 0) or 0) - level_price) <= 3.0):
-                return True
-        return False
+        """Same-direction open signal within re_stack_guard_pts (shipped 3.0)."""
+        return entry_guards.stacked(direction, level_price, re_db.get_open_signals(),
+                                    entry_guards.stack_guard_pts())
 
     def _today_signal_count(self) -> int:
         """Count of signals created today (UTC). Uses SQL COUNT -- not capped by limit."""

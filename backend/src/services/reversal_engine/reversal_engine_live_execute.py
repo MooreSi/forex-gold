@@ -13,6 +13,7 @@ in this pack allowed to exercise it against a live connection.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time as _time
@@ -351,13 +352,24 @@ class _LiveExecuteMixin:
             from backend.src.services.reversal_engine import meta_label
             _meta_p = meta_label.score_signal(sig)
 
-            from backend.src.services.reversal_engine import shadow
+            from backend.src.services.reversal_engine import shadow, entry_guards
+            try:
+                _structural = entry_guards.structural_refusals(sig, re_db.get_open_signals())
+            except Exception:                     # noqa: BLE001 -- measurement only
+                _structural = None
             shadow.record_all(str(sig.get("signal_ref") or ""), {
                 "ml_prob": fresh_prob,
                 "meta_prob": _meta_p,
-                "trigger_passed": _trigger_reason is None,
+                # None when the owner's trigger is off: it never ran, so the
+                # "trigger confirmed" variant has nothing to record.
+                "trigger_passed": ((_trigger_reason is None)
+                                   if _caps.entry_trigger_config(rs) is not None else None),
                 "liquidity_blocked": bool(_liq_reason),
+                "structural_refusals": _structural,
             })
+            # Scheduled, never awaited: its bridge call must not sit in front
+            # of the order. It runs at the order path's next await.
+            asyncio.ensure_future(self._shadow_sweep(sig))
 
             if _liq_reason:
                 re_db.update_live_exec(sig["id"], status="skipped:liquidity")
@@ -469,6 +481,23 @@ class _LiveExecuteMixin:
                 re_db.update_live_exec(sig["id"], status=f"error:{exc}")
             except Exception:
                 pass
+
+    async def _shadow_sweep(self, sig: dict) -> None:
+        """Record the "sweep reclaimed" shadow call: was the level swept and
+        reclaimed on the closed M1 bars before this fill? Measurement only;
+        records nothing when it cannot tell, and never raises."""
+        try:
+            from backend.src.services.market import entry_trigger as _et
+            from backend.src.services.reversal_engine import shadow
+            candles = (await self._bridge.get_candles("M1", 30) or [])[:-1]
+            level = float(sig.get("level_price") or 0.0)
+            if not candles or level <= 0:
+                return
+            swept = _et.sweep_reclaimed(candles, level, str(sig.get("direction") or "BUY"))
+            shadow.record_one(str(sig.get("signal_ref") or ""), shadow.SWEEP_VARIANT,
+                              {"sweep_reclaimed": bool(swept)})
+        except Exception as e:                    # noqa: BLE001
+            _log.debug("[RE-Engine] shadow sweep not measured: %s", e)
 
     async def _entry_trigger_blocks(self, sig: dict, rs: dict) -> Optional[str]:
         """A reason the level is not confirmed, or None.

@@ -982,3 +982,58 @@ rows to the other, then each node runs a benefit check.
   minute, and the sync connection's receive loop also carries the Mac's close
   and resume commands.
 
+
+## Reversal entry guards and honest shadow rows (2026-12-10)
+
+From the 2026-12-10 review (821 real trades since 15 Sep at -0.060R; virtual
+win rate 64.6% against 75.4% chance). Four things in how signals are born or
+kept, now each an Expert Tunable under "Reversal Engine entry"
+(`reversal_engine/entry_guards.py`). **Every default reproduces what shipped**,
+so nothing trades differently until the owner moves a dial:
+
+- `re_round_bias_bypass` (1). A level scoring 0.75+ may be faded against the H1
+  bias. round_5 starts at 0.78 and gets +0.10 for being 3-15 pts away, so round
+  levels always cleared it: the bias filter never applied to the worst level
+  types in the benchmark. 0 refuses them against the bias.
+- `re_stack_guard_pts` (3.0). `_already_open`'s tolerance. Round levels sit 5
+  apart, so at 3.0 a trend stacks same-direction signals down the ladder.
+- `re_skip_born_in_zone` (0). Creation needs 1 pt from the level, the zone
+  reaches 2-3, so a signal can be born inside its zone and fill next poll.
+- `re_cancel_broken_pending` (0). A pending signal otherwise lives 2h and fills
+  on a retest from the wrong side. **Never applied to a signal with
+  `vantage_signal_id`/`mt5_ticket`**: grid-template legs are staged at the
+  broker at creation, and expiring the row would orphan them.
+
+Shadow log changes:
+
+- **"trigger confirmed" measured nothing from the day it shipped.** The live
+  path fed it `_trigger_reason is None`, always true while the owner's entry
+  trigger is off: 2,236 of 2,236 taken, identical to "no filter", reported as
+  a finding in two reviews. It now gets `None` when the gate did not run, and
+  `record_all` writes NO row for a variant whose fact is unmeasured. A ledger
+  dash means "not measured", never "took".
+- **"structural guards"** refuses when any of the three creation-time guards
+  above would have (stacking at 5.5 pts). Guards only remove signals, so
+  measuring them on signals that reached the fill is valid, with one gap: a
+  signal a guard refused might have freed a slot for a different one.
+- **"sweep reclaimed"** takes only when the level was swept and reclaimed on
+  closed M1 bars before the fill. It is the one variant that makes its own
+  bridge call, so it runs as a task scheduled after the decision
+  (`asyncio.ensure_future`, never awaited on the order path) and is written by
+  `record_one`. It lives in `shadow.MEASURED_AFTER`, not `DEFAULT_VARIANTS`,
+  because `record_all` writes one row per DEFAULT variant per signal and tests
+  pin that. Note that a plain "one M1 close in the trade's direction" entry
+  replayed WORSE than the touch (-0.193R vs -0.111R on 566 fills); this
+  variant measures the sweep itself, which is a different rule.
+
+Chance benchmark: `score` now also reports `z_clustered`, excess wins summed
+per UTC hour before the variance (None under 30 distinct hours). Signals on
+one move win or lose together; four copies of one signal double the plain z
+and leave this one unchanged. The verdict still reads the plain z; the panel
+shows both. Break-even rows are still left out on purpose
+(`test_breakeven_and_unscorable_rows_are_left_out`).
+
+Not done here, because each changes what the live ML gate decides and so needs
+the owner and a demo session: scoring the creation-time vector instead of the
+fill-time one, training on executed rows, and relabelling `edge_model` on the
+template actually trading.

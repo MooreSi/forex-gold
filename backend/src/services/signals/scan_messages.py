@@ -47,6 +47,8 @@ from backend.src.services.trading.instant_entry import process_instant_entry as 
 from backend.src.services.signals.scan_staleness import record_staleness_or_new as _record_staleness_or_new_impl
 from backend.src.services.signals.scan_staleness import resolve_strategy_and_skip_reason as _resolve_strategy_and_skip_reason_impl
 from backend.src.services.signals import tg_repo as _tg_repo
+from backend.src.services.signals.scan_failure_log import report_scan_failure as _report_scan_failure
+from backend.src.services.signals.market_entry import resolve_market_entry as _resolve_market_entry
 from backend.src.services.signals import standby_record as _standby
 from backend.src.services.signals.standby_record import STATUS_STANDBY  # noqa: F401
 from backend.src.services.cluster import node_roles as _node_roles
@@ -337,6 +339,9 @@ async def scan_messages(ctx: ScanCtx) -> list[dict]:
             )
             if parsed is None:
                 continue
+            # "Entry: Now" -- the entry is the live price; dropped without one.
+            if not await _resolve_market_entry(parsed, ctx.bridge):
+                continue
 
             # ── Logic Keywords: Enable TP/SL Parsing toggles ─────────────────
             # OFF means "don't use this signal's own stated TP/SL levels" --
@@ -532,8 +537,7 @@ async def scan_messages(ctx: ScanCtx) -> list[dict]:
             # branch forked before the guard existed, so any error here
             # propagated out of scan_messages and every later message in
             # the buffer went unparsed.
-            log.exception("Signal scan failed for tg_id=%s (channel=%s) — "
-                          "skipping this message, continuing the batch: %s",
-                          msg.get("id"), msg.get("group_id"), _msg_exc)
+            # Logged once per message body, not every cycle (scan_failure_log).
+            _report_scan_failure(log, msg, _msg_exc)
             continue
     return new_signals

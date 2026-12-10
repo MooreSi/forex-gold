@@ -44,8 +44,9 @@ from backend.src.services.signals.parser import (
     parse_format_ab_partial,
 )
 from backend.src.services.signals.type_layout import (
-    is_type_layout_signal, parse_type_layout_followup, parse_type_layout_partial,
-    parse_type_layout_signal,
+    is_type_layout_market_signal, is_type_layout_signal, parse_type_layout_followup,
+    parse_type_layout_market_signal, parse_type_layout_partial, parse_type_layout_signal,
+    states_type_layout_direction,
 )
 from backend.src.services.risk import expert_params
 
@@ -102,7 +103,9 @@ async def classify_and_parse(
     # fallback / unrecognised queue. The bare entry it completes is picked
     # up on the held message's next re-scan (see core_second_message_merge).
     if second_message_enabled(rs):
-        _followup = parse_tp_sl_only(text) or parse_type_layout_followup(text)
+        # parse_tp_sl_only does not know a "Type: Sell" line is a direction.
+        _followup = None if states_type_layout_direction(text) else (
+            parse_tp_sl_only(text) or parse_type_layout_followup(text))
         if _followup and attach_followup(channel_name, _followup):
             return None
         _partial_any = parse_partial_any_format(text) or parse_type_layout_partial(text)
@@ -156,7 +159,7 @@ async def classify_and_parse(
     # not do is decide which regexes a message is allowed to be measured
     # against.
     _looks_like_signal = (is_format_ab_signal(text, sig_prefix) or is_gd2_message(text)
-                          or is_type_layout_signal(text))
+                          or is_type_layout_signal(text) or is_type_layout_market_signal(text))
 
     # Currency guard. Was inside the format_ab branch only, so a non-XAUUSD
     # signal arriving on a gd2-configured channel was never recorded or
@@ -178,6 +181,9 @@ async def classify_and_parse(
     # signals/type_layout.py). Last, so it never shadows an older layout.
     if not parsed and is_type_layout_signal(text):
         parsed = parse_type_layout_signal(text)
+    # "Entry: Now": entry_at_market, filled from the live price by scan_messages.
+    if not parsed:
+        parsed = parse_type_layout_market_signal(text)
     if parsed:
         return parsed
 

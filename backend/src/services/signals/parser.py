@@ -25,30 +25,39 @@ _log = logging.getLogger(__name__)
 # XAUUSD signal.
 _CURRENCY_RE = re.compile(r'Currency[\s\xa0]*:[\s\xa0]*([\w/\-]+)', re.IGNORECASE)
 
+# A price: digits, optionally grouped or decimal ("4,284.50"), and a
+# trailing full stop read through ("4284.5. - 4278.5", owner 2026-10-07).
+# It must START with a digit: `[\d.,]+` took a lone "." as the price and
+# float('') raised on every rescan -- TestGol's "TP3: . 3755", 2026-12-10,
+# the same fault _INSTANT_RE below had on 2026-09-28.
+_PRICE = r'(\d+(?:[.,]\d+)*)\.?'
+# A stray full stop between a level's label and its price: "TP3: . 3755".
+_STRAY_DOT = r'(?:\.[\s\xa0]*)?'
+
 # Format A: "Sell Gold 4520 - 4512"
-_DIRECTION_RE   = re.compile(r'\b(buy|sell)\s+gold\s+([\d.,]+)\s*[-–—]\s*([\d.,]+)', re.IGNORECASE)
+_DIRECTION_RE   = re.compile(r'\b(buy|sell)\s+gold\s+' + _PRICE + r'\s*[-–—]\s*' + _PRICE, re.IGNORECASE)
 # Format B: "Direction  SELL" + "ENTRY : 4468-4466" — colon after "Direction"
 # is optional since GD VIP has sent it both with and without one.
 _DIRECTION_B_RE = re.compile(r'Direction[\s\xa0]*:?[\s\xa0]+(BUY|SELL)', re.IGNORECASE)
 # Dash/en-dash/em-dash/slash or the word "to" between the two entry prices.
 _RANGE_SEP = r'[\s\xa0]*(?:[-–—/]|to)[\s\xa0]*'
-_ENTRY_B_RE     = re.compile(r'ENTRY[\s\xa0]*:?[\s\xa0]*([\d.,]+)' + _RANGE_SEP + r'([\d.,]+)', re.IGNORECASE)
+_ENTRY_B_RE     = re.compile(r'ENTRY[\s\xa0]*:?[\s\xa0]*' + _PRICE + _RANGE_SEP + _PRICE, re.IGNORECASE)
 # Stop loss — colon after "Stop Loss" (full words) is optional, matching the
 # same optional-colon tolerance as Direction/ENTRY above.
-_SL_RE   = re.compile(r'stop[\s\xa0]*loss[\s\xa0]*:?[\s\xa0]+([\d.,]+)', re.IGNORECASE)
-_SL_B_RE = re.compile(r'\bSL[\s\xa0]*:?[\s\xa0]*([\d.,]+)', re.IGNORECASE)
+_SL_RE   = re.compile(r'stop[\s\xa0]*loss[\s\xa0]*:?[\s\xa0]+' + _STRAY_DOT + _PRICE, re.IGNORECASE)
+_SL_B_RE = re.compile(r'\bSL[\s\xa0]*:?[\s\xa0]*' + _STRAY_DOT + _PRICE, re.IGNORECASE)
 # TPs — colon or dash before the number, both optional.
-_TP_RE     = re.compile(r'TP(\d+)[\s\xa0]+([\d.,]+)', re.IGNORECASE)
-_TP_B_RE   = re.compile(r'TP(\d+)[\s\xa0]*[:\-][\s\xa0]*([\d.,]+)', re.IGNORECASE)
+_TP_RE     = re.compile(r'TP(\d+)[\s\xa0]+' + _PRICE, re.IGNORECASE)
+_TP_B_RE   = re.compile(r'TP(\d+)[\s\xa0]*[:\-][\s\xa0]*' + _STRAY_DOT + _PRICE, re.IGNORECASE)
 _TPOPEN_RE = re.compile(r'TP(\d)\s+Open\s*\(([\d.,/\s]+)\)', re.IGNORECASE)
 
 # Format C: Gold Diggers 2.0 — "XAU USD BUY NOW" / "XAUUSD BUY NOW"
 # "NOW" is optional: GD2 sometimes omits it in the initial message.
 _GD2_DIRECTION_RE    = re.compile(r'XAU\s*USD\s+(BUY|SELL)(?:\s+NOW)?\b', re.IGNORECASE)
-_GD2_ENTRY_RANGE_RE  = re.compile(r'([\d.,]+)\s*[-–—]\s*([\d.,]+)')
+_GD2_ENTRY_RANGE_RE  = re.compile(_PRICE + r'\s*[-–—]\s*' + _PRICE)
 _GD2_ENTRY_SINGLE_RE = re.compile(r'\b(\d[\d.,]*)\b')  # fallback: first price-like number
-_GD2_TP_RE           = re.compile(r'TP(\d+)[\s\xa0]*:?[\s\xa0]+([\d.,]+)', re.IGNORECASE)
-_GD2_SL_RE           = re.compile(r'(?:🚫\s*)?SL[\s\xa0]*:?[\s\xa0]+([\d.,]+)', re.IGNORECASE)
+_GD2_TP_RE           = re.compile(r'TP(\d+)[\s\xa0]*:?[\s\xa0]+' + _STRAY_DOT + _PRICE, re.IGNORECASE)
+_GD2_SL_RE           = re.compile(r'(?:🚫\s*)?SL[\s\xa0]*:?[\s\xa0]+' + _STRAY_DOT + _PRICE, re.IGNORECASE)
 
 # Format C2: Gold Diggers 2.0's newer "Zone"/"Gold" layout (introduced
 # 2026-07-06 as "Zone"; "Gold" wording confirmed live 2026-07-08 from the
@@ -81,14 +90,14 @@ _GD2_SL_RE           = re.compile(r'(?:🚫\s*)?SL[\s\xa0]*:?[\s\xa0]+([\d.,]+)'
 # word, not the start of the message.
 _GD2_ZONE_DIRECTION_RE = re.compile(r'\b(Buy|Sell)\s+(?:Zone(?:\s+Now)?|Gold\s+Now)\b', re.IGNORECASE)
 _GD2_TARGETS_HEADER_RE = re.compile(r'Targets?\b', re.IGNORECASE)
-_GD2_TARGET_LINE_RE    = re.compile(r'^([\d.,]+)$')
+_GD2_TARGET_LINE_RE    = re.compile(r'^' + _PRICE + r'$')
 # SL/ invalid <price>" (original GD2 wording) or plain "SL <price>"/"SL: <price>"
 # (Gold Diggers Scalping's "Next Buy Zone" layout, added 2026-07-24 -- was
 # previously only matched by _GD2_SL_RE, which this is_zone branch never
 # tried, so these messages fell through to parse_gd2_partial forever instead
 # of ever completing as a real signal).
 _GD2_SL_ZONE_RE        = re.compile(
-    r'SL[\s\xa0]*(?:/[\s\xa0]*invalid)?[\s\xa0]*:?[\s\xa0]+([\d.,]+)', re.IGNORECASE
+    r'SL[\s\xa0]*(?:/[\s\xa0]*invalid)?[\s\xa0]*:?[\s\xa0]+' + _STRAY_DOT + _PRICE, re.IGNORECASE
 )
 
 # Format C3: Gold Diggers 2.0's "BUY [LIMITS] GOLD @ xxxx/yyyy AREA" layout
@@ -104,8 +113,8 @@ _GD2_SL_ZONE_RE        = re.compile(
 # "LIMITS" is optional — "BUY GOLD @" also appears.
 # Requires "@" after GOLD to avoid conflicting with Format A ("Sell Gold 4520 - 4512").
 _GD2_LIMITS_DIRECTION_RE = re.compile(r'\b(BUY|SELL)\s+(?:LIMITS?\s+)?GOLD\s+@', re.IGNORECASE)
-_GD2_AT_RANGE_RE         = re.compile(r'@\s*([\d.,]+)\s*/\s*([\d.,]+)')
-_GD2_TP_PLAIN_RE         = re.compile(r'^TP\s+([\d.,]+)\s*$', re.IGNORECASE | re.MULTILINE)
+_GD2_AT_RANGE_RE         = re.compile(r'@\s*' + _PRICE + r'\s*/\s*' + _PRICE)
+_GD2_TP_PLAIN_RE         = re.compile(r'^TP\s+' + _PRICE + r'\s*$', re.IGNORECASE | re.MULTILINE)
 # A literal "TP OPEN" line — the final, unfixed-target leg that rides as a
 # runner once every numeric TP above it has closed its portion (see
 # core_limit_order_signal.py). Distinct from _GD2_TP_PLAIN_RE, which only

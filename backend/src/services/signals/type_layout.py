@@ -185,3 +185,60 @@ def parse_type_layout_followup(text: str) -> Optional[dict]:
     if levels["stop_loss"] is None and levels["tp1"] is None:
         return None
     return levels
+
+
+def states_type_layout_direction(text: str) -> bool:
+    """True if `text` has this layout's direction line ("Type: Sell").
+
+    parser.parse_tp_sl_only refuses every older layout's direction but knows
+    nothing of this one, so with TP/SL in Second Message on, a complete
+    "Type: Sell / Entry: Now / TP.. / SL.." signal was read as levels-only
+    and could be attached to an unrelated entry held on the same channel
+    (TestGol, 2026-12-10). classify_and_parse asks this first."""
+    return bool(text) and bool(_DIRECTION_RE.search(text.replace("*", "")))
+
+
+# ── Market entry ─────────────────────────────────────────────────────────────
+# "Entry: Now" (TestGol, 2026-12-10), or "Market" / "Market Price" / "Market
+# Now": enter at the live price when the message is processed. The whole
+# rest of the line must be the market word -- "Entry: Now or 3790" is not a
+# market entry and is left alone.
+_MARKET_ENTRY_RE = re.compile(
+    r'^[ \t\xa0*_]*Entry(?:[ \t\xa0]*(?:Zone|Price|Area|Point))?' + _FILL
+    + r'(?:Now|Market(?:[ \t\xa0]+(?:Price|Now|Execution|Order))?)[ \t\xa0.!]*$',
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def is_type_layout_market_signal(text: str) -> bool:
+    """Shape only: a direction line AND an "Entry: Now"-style line."""
+    if not text:
+        return False
+    clean = text.replace("*", "")
+    return bool(_DIRECTION_RE.search(clean) and _MARKET_ENTRY_RE.search(clean))
+
+
+def parse_type_layout_market_signal(text: str) -> Optional[dict]:
+    """A complete signal in this layout whose entry is "Now"/"Market".
+
+    Returns the parse_gold_signal() shape with entry_low and entry_high None
+    and `entry_at_market: True`. The parser has no live price; scan_messages
+    fills the entry from the bridge (signals/market_entry.py) before anything
+    records or validates the signal, and drops it if there is no live price.
+    Same strictness as the priced parser: XAUUSD only, and a stop loss and
+    at least one take profit, or None."""
+    if not is_type_layout_market_signal(text):
+        return None
+    clean = text.replace("*", "")
+    if _ENTRY_RE.search(clean) or names_another_instrument(clean):
+        return None
+    levels = _levels(clean)
+    if levels["stop_loss"] is None or levels["tp1"] is None:
+        return None
+    return {
+        "direction": _DIRECTION_RE.search(clean).group(1).upper(),
+        "entry_low": None,
+        "entry_high": None,
+        "entry_at_market": True,
+        **levels,
+    }

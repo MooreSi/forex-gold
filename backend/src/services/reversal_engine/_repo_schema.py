@@ -178,6 +178,14 @@ def create_schema(get_db: Callable[[], Any]) -> None:
     CREATE INDEX IF NOT EXISTS re_decision_signal
         ON re_decision_snapshots(signal_ref, stage, id);
 
+    -- Every 60 s cycle reads recent, open and today's signals on the event
+    -- loop; without these each read scanned and sorted the whole table (stalls
+    -- up to 4.7 s on VPSes, 2026-12-10).
+    CREATE INDEX IF NOT EXISTS re_signals_created
+        ON re_signals(created_at, id);
+    CREATE INDEX IF NOT EXISTS re_signals_status_created
+        ON re_signals(status, created_at);
+
     CREATE TABLE IF NOT EXISTS re_template_label_contracts (
         signal_id INTEGER PRIMARY KEY,
         policy_hash TEXT NOT NULL,

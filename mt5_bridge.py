@@ -134,7 +134,7 @@ def _connect() -> bool:
     login, password, server, terminal_path = _load_credentials()
     if not login or not password:
         _last_error = "No credentials configured. Set MT5_LOGIN/MT5_PASSWORD or bridge_credentials.json"
-        log.error(_last_error)
+        mt5_terminal.log_connect_error(log, _last_error)
         return False
 
     try:
@@ -156,7 +156,7 @@ def _connect() -> bool:
                 terminal_path=terminal_path, timeout_ms=MT5_TIMEOUT_MS, log=log)
             if not ok:
                 _last_error = err
-                log.error(_last_error)
+                mt5_terminal.log_connect_error(log, _last_error)
                 return False
 
             # Brief pause — gives the terminal time to settle the IPC connection
@@ -167,7 +167,7 @@ def _connect() -> bool:
             if not auth:
                 err = mt5.last_error()
                 _last_error = f"mt5.login() failed: {err}"
-                log.error(_last_error)
+                mt5_terminal.log_connect_error(log, _last_error)
                 mt5.shutdown()
                 return False
 
@@ -191,6 +191,7 @@ def _connect() -> bool:
                 _masked, info.server, info.currency,
             )
 
+        mt5_terminal.reset_connect_error_log()
         with _lock:
             _connected = True
             _last_error = ""

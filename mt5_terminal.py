@@ -13,8 +13,34 @@ Authorization failed'). See tests/broker/test_mt5_terminal.py.
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Optional
+
+#: How often the bridge repeats the SAME connect error. It retries on every
+#: request and every 250 ms tick, and a client with no account saved logged
+#: "No credentials configured" 2,828 times in 55 minutes (2026-12-10), which
+#: pushed everything else out of the admin console's diagnostics window.
+CONNECT_ERROR_LOG_EVERY_S = 600.0
+_last_connect_error: tuple[str, float] | None = None
+
+
+def log_connect_error(log, message: str) -> None:
+    """ERROR the first time, and again after the interval; DEBUG between."""
+    global _last_connect_error
+    now = time.time()
+    if (_last_connect_error is not None and _last_connect_error[0] == message
+            and now - _last_connect_error[1] < CONNECT_ERROR_LOG_EVERY_S):
+        log.debug(message)
+        return
+    _last_connect_error = (message, now)
+    log.error(message)
+
+
+def reset_connect_error_log() -> None:
+    """Forget the last error, so the next failure is logged (after a connect)."""
+    global _last_connect_error
+    _last_connect_error = None
 
 
 def _read_origin(origin: Path) -> str:

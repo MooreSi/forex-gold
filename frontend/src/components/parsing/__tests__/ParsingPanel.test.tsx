@@ -17,6 +17,7 @@ const STATE: ParsingState = {
 };
 
 let fetchMock: ReturnType<typeof vi.fn>;
+let teachReply: Record<string, unknown>;
 let state: ParsingState;
 let decisionSummary: Record<string, unknown>;
 let decisionVariants: Record<string, unknown>[];
@@ -37,8 +38,12 @@ beforeEach(() => {
     { variant: "news_gate", is_champion: false, n_taken: 0, n_skipped: 4,
       n_abstained: 0, mean_r: null, net: 0 },
   ];
+  teachReply = { ok: true, rule_id: 1 };
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method && init.method !== "GET") {
+      if (String(url).startsWith("/api/parsing/unrecognised/teach")) {
+        return { ok: true, status: 200, json: async () => teachReply };
+      }
       if (String(url).startsWith("/api/decision-log/backfill")) {
         return {
           ok: true, status: 200,
@@ -208,17 +213,64 @@ describe("unrecognised messages", () => {
     expect(await screen.findByText("1 unread message")).toBeInTheDocument();
   });
 
-  it("teaches the parser when a meaning is chosen", async () => {
-    render(<ParsingPanel />);
+  // Until 2026-12-10 "A new signal" posted {channel, rule: {pattern, means}}
+  // and the server answered 500 on every click: nothing could teach a rule.
+  // The operator now types what the message meant and the server builds the
+  // rule from the message itself.
+  const fillTeachForm = async () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Questions" }));
-
     await userEvent.click(await screen.findByRole("button", { name: "A new signal" }));
+    await userEvent.selectOptions(screen.getByLabelText("Direction"), "SELL");
+    await userEvent.type(screen.getByLabelText("Entry from"), "3777");
+    await userEvent.type(screen.getByLabelText("Entry to"), "3782");
+    await userEvent.type(screen.getByLabelText("Stop loss"), "3890");
+    await userEvent.type(screen.getByLabelText("Take profits"), "3770, 3765");
+    await userEvent.click(screen.getByRole("button", { name: "Teach the parser" }));
+  };
+
+  it("teaches the parser from the values the operator types", async () => {
+    render(<ParsingPanel />);
+    await fillTeachForm();
 
     await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0][0]).toBe("/api/parsing/unrecognised/teach");
     expect(JSON.parse(writes()[0][1].body)).toEqual({
-      row_id: 7, status: "resolved", channel: "GoldSignals",
-      rule: { pattern: "zone active", means: "entry" },
+      row_id: 7, direction: "SELL", entry_low: 3777, entry_high: 3782,
+      stop_loss: 3890, tps: [3770, 3765],
     });
+  });
+
+  it("says why when the rule cannot be built, and keeps the question open", async () => {
+    teachReply = { ok: false, error: "The stop loss you gave is not in the message." };
+    render(<ParsingPanel />);
+    await fillTeachForm();
+
+    expect(await screen.findByText("The stop loss you gave is not in the message."))
+      .toBeInTheDocument();
+    expect(screen.getByTestId("unrecognised-7")).toBeInTheDocument();
+  });
+
+  it("sends nothing until a take profit is given", async () => {
+    render(<ParsingPanel />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Questions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "A new signal" }));
+    await userEvent.type(screen.getByLabelText("Entry from"), "3777");
+    await userEvent.type(screen.getByLabelText("Stop loss"), "3890");
+
+    expect(screen.getByRole("button", { name: "Teach the parser" })).toBeDisabled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("offers no button that would claim to teach close-all or breakeven", async () => {
+    // Those two buttons posted to the same broken route. Nothing reads a
+    // learned close-all or breakeven rule; the Trigger phrases tab is where
+    // those are set, and the tab says so.
+    render(<ParsingPanel />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Questions" }));
+    await screen.findByRole("button", { name: "A new signal" });
+
+    expect(screen.queryByRole("button", { name: "Close everything" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move to breakeven" })).toBeNull();
   });
 
   it("dismisses without teaching anything when it was not a signal", async () => {

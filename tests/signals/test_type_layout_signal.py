@@ -180,12 +180,26 @@ def test_the_live_pipeline_parses_it_on_any_channel(fresh_db, parser_fmt, text):
 
 
 def test_an_unreadable_message_in_this_layout_reaches_the_unrecognised_queue(fresh_db):
-    # Signal-shaped (Type + Entry) but no SL: must be queued for review, not
-    # silently dropped as it was before.
-    text = USER_SIGNAL_1.replace("SL: __   3890", "SL: tba")
+    # Signal-shaped (Type + Entry) but unreadable as a signal OR as the first
+    # half of a split one: must be queued for review, not silently dropped as
+    # it was before. (Until 2026-12-10 this used a missing SL; that message is
+    # now a legitimate partial, held for its follow-up -- see
+    # test_type_layout_split_signal.py.)
+    text = USER_SIGNAL_1.replace("#XAUUSD SIGNAL", "#EURUSD SIGNAL")
     parsed, queued = _classify(text, "auto")
     assert parsed is None
     assert len(queued) == 1
+
+
+def test_a_missing_stop_loss_is_held_for_its_follow_up_not_dropped(fresh_db):
+    from backend.src.db import database as db
+    text = USER_SIGNAL_1.replace("SL: __   3890", "SL: tba")
+    parsed, queued = _classify(text, "auto")
+    assert parsed is None and queued == []
+    with db.db() as conn:
+        row = conn.execute("SELECT status, direction FROM vantage_tg_signals "
+                           "WHERE tg_message_id='m1'").fetchone()
+    assert tuple(row) == ("pending_followup", "SELL")
 
 
 @pytest.mark.parametrize("text", [USER_SIGNAL_1, USER_SIGNAL_2])

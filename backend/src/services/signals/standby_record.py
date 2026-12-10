@@ -35,6 +35,9 @@ from backend.src.services.signals.parser import (
     parse_gd2_signal, parse_gold_signal, parse_instant_entry,
     parse_limit_order_signal, parse_with_learned_rules,
 )
+from backend.src.services.signals.type_layout import (
+    parse_type_layout_partial, parse_type_layout_signal,
+)
 from backend.src.services.telegram.keyword_triggers import parse_lexicon_direction_trigger
 
 log = logging.getLogger(__name__)
@@ -54,7 +57,9 @@ def parse_for_display(text: str, channel_name: str, sig_prefix: str) -> Optional
               or parse_limit_order_signal(text)
               or (parse_gold_signal(text) if is_format_ab_signal(text, sig_prefix) else None)
               or (parse_gd2_signal(text) if is_gd2_message(text) else None)
-              or parse_gd2_partial(text) or parse_format_ab_partial(text))
+              or parse_type_layout_signal(text)
+              or parse_gd2_partial(text) or parse_format_ab_partial(text)
+              or parse_type_layout_partial(text))
     if parsed:
         return parsed
     trigger = (parse_instant_entry(text) or parse_gd2_instant_entry(text)

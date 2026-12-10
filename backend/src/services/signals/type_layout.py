@@ -40,8 +40,19 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from backend.src.services.signals._instrument import names_another_instrument
 from backend.src.services.signals._tp_autocorrect import _autocorrect_tps
-from backend.src.services.signals.parser import _f
+from backend.src.services.signals.parser import (
+    _DIRECTION_B_RE, _DIRECTION_RE as _FORMAT_A_DIRECTION_RE, _GD2_DIRECTION_RE,
+    _GD2_LIMITS_DIRECTION_RE, _GD2_ZONE_DIRECTION_RE, _f,
+)
+
+# Every other layout's direction trigger -- a follow-up naming any of them is
+# a signal of its own, never the second half of a held one.
+_OTHER_LAYOUT_DIRECTIONS = (
+    _FORMAT_A_DIRECTION_RE, _DIRECTION_B_RE, _GD2_DIRECTION_RE,
+    _GD2_ZONE_DIRECTION_RE, _GD2_LIMITS_DIRECTION_RE,
+)
 
 # Filler between a label and its price. Same line only: never [\s], which
 # would let "TP2:" with no value borrow the number from the line below.
@@ -69,19 +80,6 @@ _TP_RE = re.compile(
 )
 _SL_RE = re.compile(r'\b(?:SL|S/L|Stop[ \t\xa0]*Loss)\b' + _FILL + _NUM, re.IGNORECASE)
 
-# Instrument guard. Two currency codes side by side name a pair; anything
-# other than XAU+USD is another instrument and is refused.
-_CCY = {
-    "USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF", "XAU", "XAG",
-    "SGD", "HKD", "CNH", "ZAR", "MXN", "TRY", "SEK", "NOK", "PLN", "BTC", "ETH",
-}
-_PAIR_RE = re.compile(r'\b([A-Z]{3})[ \t\xa0]*/?[ \t\xa0]*([A-Z]{3})\b')
-_OTHER_INSTRUMENT_RE = re.compile(
-    r'\b(?:US30|US100|US500|NAS100|NASDAQ|SPX500|SP500|SPX|GER30|GER40|DE40|DAX|'
-    r'UK100|FTSE|JP225|NIKKEI|USOIL|UKOIL|WTI|BRENT|SILVER|BITCOIN)\b'
-)
-
-
 def is_type_layout_signal(text: str) -> bool:
     """True if `text` has this layout's shape: a direction label line AND an
     Entry line with a price. Shape only -- a message that passes here but
@@ -92,14 +90,28 @@ def is_type_layout_signal(text: str) -> bool:
     return bool(_DIRECTION_RE.search(clean) and _ENTRY_RE.search(clean))
 
 
-def _names_another_instrument(text: str) -> bool:
-    upper = text.upper()
-    if _OTHER_INSTRUMENT_RE.search(upper):
-        return True
-    for a, b in _PAIR_RE.findall(upper):
-        if a in _CCY and b in _CCY and a + b != "XAUUSD":
-            return True
-    return False
+def _levels(clean: str) -> dict:
+    """The stop loss and up to eight take profits the text states, in order
+    of appearance. Absent values come back as None."""
+    sl_m = _SL_RE.search(clean)
+    tps: list[float] = []
+    for tm in _TP_RE.finditer(clean):
+        v = _f(tm.group(1))
+        if v not in tps:
+            tps.append(v)
+    tps = tps[:8]
+    out = {"stop_loss": _f(sl_m.group(1)) if sl_m else None}
+    for i in range(1, 9):
+        out[f"tp{i}"] = tps[i - 1] if i <= len(tps) else None
+    return out
+
+
+def _direction_and_entry(clean: str) -> tuple[str, float, float]:
+    direction = _DIRECTION_RE.search(clean).group(1).upper()
+    em = _ENTRY_RE.search(clean)
+    a = _f(em.group(1))
+    b = _f(em.group(2)) if em.group(2) else a
+    return direction, min(a, b), max(a, b)
 
 
 def parse_type_layout_signal(text: str) -> Optional[dict]:
@@ -108,35 +120,68 @@ def parse_type_layout_signal(text: str) -> Optional[dict]:
     if not is_type_layout_signal(text):
         return None
     clean = text.replace("*", "")
-    if _names_another_instrument(clean):
+    if names_another_instrument(clean):
         return None
 
-    direction = _DIRECTION_RE.search(clean).group(1).upper()
-    em = _ENTRY_RE.search(clean)
-    a = _f(em.group(1))
-    b = _f(em.group(2)) if em.group(2) else a
-    entry_low, entry_high = min(a, b), max(a, b)
-
-    sl_m = _SL_RE.search(clean)
-    if not sl_m:
-        return None
-    stop_loss = _f(sl_m.group(1))
-
-    tps: list[float] = []
-    for tm in _TP_RE.finditer(clean):
-        v = _f(tm.group(1))
-        if v not in tps:
-            tps.append(v)
-    tps = tps[:8]
-    if not tps:
+    direction, entry_low, entry_high = _direction_and_entry(clean)
+    levels = _levels(clean)
+    if levels["stop_loss"] is None or levels["tp1"] is None:
         return None
 
     raw = {
         "direction": direction,
         "entry_low": entry_low,
         "entry_high": entry_high,
-        "stop_loss": stop_loss,
+        **levels,
     }
-    for i in range(1, 9):
-        raw[f"tp{i}"] = tps[i - 1] if i <= len(tps) else None
     return _autocorrect_tps(direction, entry_low, entry_high, raw)
+
+
+
+# ── Split signals ────────────────────────────────────────────────────────────
+# A channel may post the direction and entry first and the levels in a second
+# message, or add them by editing the first. The partial is what the
+# second-message hold and the pending_followup row are made from; the
+# follow-up is what completes a hold. See classify_and_parse.
+
+
+def parse_type_layout_partial(text: str) -> Optional[dict]:
+    """Direction + entry with the stop loss or every take profit still to
+    come. Returns the parse_partial_any_format() shape -- direction, entry
+    and whatever SL/TPs the message DID state (a stated stop must survive a
+    bare execution on timeout) -- or None when the message is a complete
+    signal, another instrument, or not this layout."""
+    if not is_type_layout_signal(text):
+        return None
+    clean = text.replace("*", "")
+    if names_another_instrument(clean):
+        return None
+    levels = _levels(clean)
+    if levels["stop_loss"] is not None and levels["tp1"] is not None:
+        return None
+    direction, entry_low, entry_high = _direction_and_entry(clean)
+    return {"direction": direction, "entry_low": entry_low,
+            "entry_high": entry_high, **levels}
+
+
+def parse_type_layout_followup(text: str) -> Optional[dict]:
+    """A levels-only message in this layout's syntax ("TP1: __ 3770",
+    "SL: __ 3890"): {"stop_loss", "tp1".."tp8"}, or None.
+
+    Refuses anything naming a direction in ANY layout, or an entry: such a
+    message is a signal of its own and must go through the normal parsers,
+    never be swallowed as the second half of an older one. Refuses another
+    instrument for the same reason the full parser does."""
+    if not text:
+        return None
+    clean = text.replace("*", "")
+    if _DIRECTION_RE.search(clean) or _ENTRY_RE.search(clean):
+        return None
+    if any(rx.search(clean) for rx in _OTHER_LAYOUT_DIRECTIONS):
+        return None
+    if names_another_instrument(clean):
+        return None
+    levels = _levels(clean)
+    if levels["stop_loss"] is None and levels["tp1"] is None:
+        return None
+    return levels

@@ -14,6 +14,7 @@ import json
 import re
 from typing import Optional
 
+from backend.src.services.signals._instrument import names_another_instrument
 from backend.src.services.signals._tp_autocorrect import _autocorrect_tps
 
 
@@ -38,7 +39,13 @@ def apply_learned_rule(rule: dict, text: str) -> Optional[dict]:
     direction_p = _safe_compile_rule_pattern(rule.get("direction_pattern", ""))
     entry_p = _safe_compile_rule_pattern(rule.get("entry_pattern", ""))
     sl_p = _safe_compile_rule_pattern(rule.get("sl_pattern", ""))
-    tp_p = _safe_compile_rule_pattern(rule.get("tp_block_pattern", ""))
+    # Targets come from ONE of two keys. `tp_block_pattern` (the original
+    # shape) captures a block and reads every number in it, so a block with
+    # "TP1"/"TP2" labels would read the ordinals as prices. `tp_pattern`
+    # (rules taught on the Questions tab, 2026-12-10) captures one price per
+    # match and is read with finditer.
+    tp_line_p = _safe_compile_rule_pattern(rule.get("tp_pattern", ""))
+    tp_p = tp_line_p or _safe_compile_rule_pattern(rule.get("tp_block_pattern", ""))
     if not all([gate, direction_p, entry_p, sl_p, tp_p]):
         return None
     if not gate.search(text):
@@ -67,10 +74,23 @@ def apply_learned_rule(rule: dict, text: str) -> Optional[dict]:
     except ValueError:
         return None
 
-    tpm = tp_p.search(text)
-    if not tpm or tpm.lastindex != 1:
-        return None
-    tps = [float(m) for m in _TP_NUMBER_RE.findall(tpm.group(1))][:8]
+    if tp_line_p is not None:
+        tps = []
+        for tm in tp_line_p.finditer(text):
+            if tm.lastindex != 1:
+                return None
+            try:
+                v = float(tm.group(1).replace(",", ""))
+            except ValueError:
+                return None
+            if v not in tps:
+                tps.append(v)
+        tps = tps[:8]
+    else:
+        tpm = tp_p.search(text)
+        if not tpm or tpm.lastindex != 1:
+            return None
+        tps = [float(m) for m in _TP_NUMBER_RE.findall(tpm.group(1))][:8]
     if not tps:
         return None
 
@@ -89,6 +109,10 @@ def parse_with_learned_rules(text: str, channel_name: str) -> Optional[dict]:
     before the caller ever needs to fall back to a live AI call — the whole
     point of the approve-and-learn workflow. Returns None if no saved rule
     matches, in which case the caller proceeds exactly as before."""
+    # A rule reads a layout by its labels, so the same layout posted for
+    # another instrument would parse as gold at that instrument's prices.
+    if names_another_instrument(text):
+        return None
     from backend.src.db import database as _db
     for rule_row in _db.get_learned_parser_rules(channel_name):
         try:

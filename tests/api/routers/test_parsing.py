@@ -69,8 +69,11 @@ def telegram(monkeypatch):
     monkeypatch.setattr(parsing_router.tg_ctl, "fetch_stored_messages",
                         lambda limit: state["messages"])
     monkeypatch.setattr(parsing_router.tg_ctl, "get_pending_unrecognised", _pending)
-    monkeypatch.setattr(parsing_router.tg_ctl, "save_channel_learned_rule",
-                        lambda ch, rule: state["rules"].append((ch, rule)))
+    def _teach(row_id, values):
+        state["rules"].append((row_id, values))
+        return {"ok": True, "rule_id": 1}
+
+    monkeypatch.setattr(parsing_router.tg_ctl, "teach_signal_rule", _teach)
     monkeypatch.setattr(parsing_router.tg_ctl, "update_unrecognised_message",
                         lambda rid, status: state["resolved"].append((rid, status)))
     return state
@@ -205,15 +208,54 @@ def test_toggling_a_channel_forwards_to_the_controller_and_answers_the_new_row(
 
 # ── Teaching the parser ──────────────────────────────────────────────────────
 
-def test_a_learned_rule_is_saved_before_its_question_is_resolved(make_client, telegram):
-    """Order matters. Resolve first and a failed rule write loses both."""
-    _client(make_client).post("/api/parsing/unrecognised/resolve", json={
-        "row_id": 7, "status": "resolved", "channel": "GoldSignals",
-        "rule": {"pattern": "ENTRY ZONE", "means": "entry"},
-    })
+# Replaced 2026-12-10. The test that stood here posted `{"rule": {...}}` to
+# /resolve and passed against a fixture lambda taking (channel, rule) -- while
+# the real controller forwarded those two arguments to a repo function taking
+# six, so every real click answered 500. Teaching is now its own endpoint, and
+# the ordering it asserted (rule saved before the question is resolved) is
+# pinned where that ordering now lives:
+# tests/services/channels/test_teach_signal_rule.py.
 
-    assert telegram["rules"] == [("GoldSignals", {"pattern": "ENTRY ZONE", "means": "entry"})]
-    assert telegram["resolved"] == [(7, "resolved")]
+TEACH = {"row_id": 7, "direction": "SELL", "entry_low": 3777, "entry_high": 3782,
+         "stop_loss": 3890, "tps": [3770, 3765]}
+
+
+def test_teaching_is_one_controller_call_with_the_operators_values(make_client, telegram):
+    r = _client(make_client).post("/api/parsing/unrecognised/teach", json=TEACH)
+
+    assert r.status_code == 200 and r.json() == {"ok": True, "rule_id": 1}
+    assert telegram["rules"] == [(7, {"direction": "SELL", "entry_low": 3777.0,
+                                      "entry_high": 3782.0, "stop_loss": 3890.0,
+                                      "tps": [3770.0, 3765.0]})]
+    # The router does not resolve the question itself: the service does,
+    # and only after the rule is saved.
+    assert telegram["resolved"] == []
+
+
+def test_teaching_with_no_take_profit_is_refused_at_the_door(make_client, telegram):
+    r = _client(make_client).post("/api/parsing/unrecognised/teach",
+                                  json={**TEACH, "tps": []})
+    assert r.status_code == 422
+    assert telegram["rules"] == []
+
+
+def test_teaching_round_trips_through_the_REAL_controller(make_client, fresh_db):
+    """Unmocked, end to end. The mocked tests above could not have caught the
+    500 this replaced; this one would have."""
+    from backend.src.db import database as db
+    text = ("#XAUUSD SIGNAL\nType: Sell\nEntry: 3777 / 3782\n"
+            "TP1: __ 3770\nTP2: __ 3765\nSL: __ 3890")
+    rid = db.save_unrecognised_message("GoldSignals", "tg-1", text)
+
+    r = _client(make_client).post("/api/parsing/unrecognised/teach",
+                                  json={**TEACH, "row_id": rid})
+
+    assert r.status_code == 200 and r.json()["ok"] is True
+    assert len(db.get_learned_parser_rules("GoldSignals")) == 1
+
+    bad = _client(make_client).post("/api/parsing/unrecognised/teach",
+                                    json={**TEACH, "row_id": rid, "stop_loss": 3999})
+    assert bad.status_code == 200 and bad.json()["ok"] is False
 
 
 def test_dismissing_a_question_teaches_nothing(make_client, telegram):

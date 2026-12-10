@@ -44,7 +44,8 @@ from backend.src.services.signals.parser import (
     parse_format_ab_partial,
 )
 from backend.src.services.signals.type_layout import (
-    is_type_layout_signal, parse_type_layout_signal,
+    is_type_layout_signal, parse_type_layout_followup, parse_type_layout_partial,
+    parse_type_layout_signal,
 )
 from backend.src.services.risk import expert_params
 
@@ -101,10 +102,10 @@ async def classify_and_parse(
     # fallback / unrecognised queue. The bare entry it completes is picked
     # up on the held message's next re-scan (see core_second_message_merge).
     if second_message_enabled(rs):
-        _followup = parse_tp_sl_only(text)
+        _followup = parse_tp_sl_only(text) or parse_type_layout_followup(text)
         if _followup and attach_followup(channel_name, _followup):
             return None
-        _partial_any = parse_partial_any_format(text)
+        _partial_any = parse_partial_any_format(text) or parse_type_layout_partial(text)
         if _partial_any:
             return hold_or_resolve(tg_id, channel_name, _partial_any, rs)
 
@@ -186,7 +187,8 @@ async def classify_and_parse(
     # alongside GD2's -- pairing them the same way parse_partial_any_format
     # does -- since a format_ab channel previously had no partial path at
     # all and its split signals were simply lost.
-    _partial = parse_gd2_partial(text) or parse_format_ab_partial(text)
+    _partial = (parse_gd2_partial(text) or parse_format_ab_partial(text)
+                or parse_type_layout_partial(text))
     if _partial:
         msg_ts_str = msg.get("timestamp") or ""
         tg_repo.insert_tg_signal_if_new(

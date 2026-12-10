@@ -24,7 +24,6 @@ __all__ = [
     "all_strategy_settings", "strategy_rec", "strategy_recs",
     "set_strategy_override",
     "parser_config", "save_parser_config", "set_parser_enabled",
-    "save_learned_rule",
     "pending_unrecognised", "update_unrecognised",
 ]
 
@@ -123,10 +122,6 @@ def set_parser_enabled(channel_name: str, enabled: bool) -> dict:
         str(existing.get("notes") or ""),
     )
     return _parser.get_channel_parser_config(channel_name) or {}
-
-
-def save_learned_rule(*args, **kwargs):
-    return _rules.save_channel_learned_rule(*args, **kwargs)
 
 
 async def pending_unrecognised(limit: int = 20) -> list[dict]:

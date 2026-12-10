@@ -32,6 +32,7 @@ from backend.src.services.telegram import alerts as telegram_alerts
 from backend.src.services.signals.parser import (
     parse_gold_signal, parse_gd2_signal, parse_instant_entry, parse_gd2_instant_entry,
 )
+from backend.src.services.signals.type_layout import parse_type_layout_signal
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +70,11 @@ async def handle_signal_edit(
         _reparse = parse_gd2_signal(text)
     else:
         _reparse = parse_gold_signal(text) or parse_gd2_signal(text)
+    # The Type layout (2026-12-09) has no channel format of its own, so it is
+    # tried for every channel, last -- the same place classify_and_parse
+    # tries it. Without it an edit adding the levels to a held Type-layout
+    # entry was never read and the pending_followup row waited forever.
+    _reparse = _reparse or parse_type_layout_signal(text)
 
     if not _reparse:
         if _ex_status in _INSTANT_STATUSES:

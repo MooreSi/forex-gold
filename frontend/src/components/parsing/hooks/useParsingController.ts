@@ -3,6 +3,7 @@ import { api } from "@/api/client";
 import { usePoll } from "@/hooks/usePoll";
 import { asArray } from "@/lib/asArray";
 import type { ParsingState } from "@/api/types";
+import type { TeachReply, TeachValues } from "../internal/TeachSignalForm";
 
 export function useParsingController() {
   const state = usePoll<ParsingState>(
@@ -54,12 +55,23 @@ export function useParsingController() {
     [state],
   );
 
-  const resolve = useCallback(
-    async (rowId: number, status: string, channel?: string, rule?: Record<string, unknown>) => {
-      await api.post("/api/parsing/unrecognised/resolve", {
-        row_id: rowId, status, channel, rule,
-      });
+  const dismiss = useCallback(
+    async (rowId: number) => {
+      await api.post("/api/parsing/unrecognised/resolve", { row_id: rowId, status: "dismissed" });
       await pending.refresh();
+    },
+    [pending],
+  );
+
+  // The server answers {ok: false, error} when the rule cannot be built; the
+  // question stays open and the form shows the reason.
+  const teach = useCallback(
+    async (rowId: number, values: TeachValues): Promise<TeachReply> => {
+      const reply = await api.post<TeachReply>("/api/parsing/unrecognised/teach", {
+        row_id: rowId, ...values,
+      });
+      if (reply.ok !== false) await pending.refresh();
+      return reply;
     },
     [pending],
   );
@@ -69,6 +81,6 @@ export function useParsingController() {
     messages: asArray<Record<string, unknown>>(messages.data?.messages),
     messageTotal: messages.data?.total ?? 0,
     pending: asArray<Record<string, unknown>>(pending.data?.pending),
-    saveSetting, saveLexicon, setChannelEnabled, resolve,
+    saveSetting, saveLexicon, setChannelEnabled, dismiss, teach,
   };
 }

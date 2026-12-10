@@ -128,7 +128,7 @@ export function ParsingPanel() {
               <MessageFeedSection messages={c.messages} total={c.messageTotal} />
             </Tabs.Content>
             <Tabs.Content value="questions" className="min-h-0 flex-1 overflow-auto">
-              <UnrecognisedSection pending={c.pending} onResolve={c.resolve} />
+              <UnrecognisedSection pending={c.pending} onDismiss={c.dismiss} onTeach={c.teach} />
             </Tabs.Content>
             <Tabs.Content value="decisions" className="min-h-0 flex-1 overflow-auto">
               <DecisionLogSection />

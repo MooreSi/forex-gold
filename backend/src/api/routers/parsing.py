@@ -16,10 +16,10 @@ counts them.
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.src.api.deps import reader as reader_dep
 from backend.src.controllers import engines_controller as engines_ctl
@@ -55,8 +55,18 @@ class ChannelParserUpdate(BaseModel):
 class UnrecognisedResolution(BaseModel):
     row_id: int
     status: str
-    channel: Optional[str] = None
-    rule: Optional[dict] = None
+
+
+class TeachSignal(BaseModel):
+    """What an unread message meant, typed by the operator. The message text
+    and its channel are NOT here: the service reads them from the stored row,
+    so what is learned is what the channel sent."""
+    row_id: int
+    direction: Literal["BUY", "SELL"]
+    entry_low: float
+    entry_high: Optional[float] = None
+    stop_loss: float
+    tps: list[float] = Field(min_length=1, max_length=8)
 
 
 def _clamp(value: Any, low, high, fallback):
@@ -145,13 +155,22 @@ async def set_channel_parser(body: ChannelParserUpdate) -> dict:
 
 @router.post("/unrecognised/resolve")
 async def resolve_unrecognised(body: UnrecognisedResolution) -> dict:
-    """Teach the parser what a message it could not read meant, or dismiss it.
+    """Close a question without teaching anything ("Not a signal").
 
-    The rule is saved BEFORE the row is marked resolved: if the order were
-    reversed and the write failed, the question would be gone and the rule
-    would not exist.
+    Until 2026-12-10 this also took a `rule` and forwarded it to a function
+    that wanted six arguments, so every teach click answered 500. Teaching is
+    /unrecognised/teach now.
     """
-    if body.rule and body.channel:
-        tg_ctl.save_channel_learned_rule(body.channel, body.rule)
     tg_ctl.update_unrecognised_message(body.row_id, status=body.status)
     return {"ok": True}
+
+
+@router.post("/unrecognised/teach")
+async def teach_unrecognised(body: TeachSignal) -> dict:
+    """Teach the parser this message's layout from what it meant.
+
+    Answers {"ok": false, "error": ...} rather than an HTTP error when the
+    rule cannot be built: that is the operator's answer to act on, not a
+    fault. Nothing is saved and the question stays open in that case.
+    """
+    return tg_ctl.teach_signal_rule(body.row_id, body.model_dump(exclude={"row_id"}))

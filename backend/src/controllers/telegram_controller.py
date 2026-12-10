@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from backend.src.services.channels import performance as _channels
+from backend.src.services.channels import teaching as _teaching
 from backend.src.services.risk import settings as _risk
 from backend.src.services.telegram import alerts as _alerts
 from backend.src.services.telegram import keywords as _keywords
@@ -14,7 +15,7 @@ __all__ = [
     "get_risk_settings", "update_risk_settings",
     "get_channel_parser_config", "save_channel_parser_config",
     "set_channel_parser_enabled",
-    "save_channel_learned_rule", "update_unrecognised_message",
+    "teach_signal_rule", "update_unrecognised_message",
     "get_reader_status", "get_pending_unrecognised",
     "fetch_stored_messages", "send_message", "decision_log_summary",
     "decision_log_report", "decision_log_backfill", "contradiction_report",
@@ -43,8 +44,8 @@ def set_channel_parser_enabled(channel_name: str, enabled: bool) -> dict:
     return _channels.set_parser_enabled(channel_name, enabled)
 
 
-def save_channel_learned_rule(*args, **kwargs):
-    return _channels.save_learned_rule(*args, **kwargs)
+def teach_signal_rule(row_id: int, values: dict) -> dict:
+    return _teaching.teach_signal_rule(row_id, values)
 
 
 def update_unrecognised_message(*args, **kwargs):

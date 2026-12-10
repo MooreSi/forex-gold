@@ -93,3 +93,14 @@ def get_all_unrecognised_messages(limit: int = 200) -> list[dict]:
             return [dict(r) for r in rows]
     except Exception:
         return []
+
+
+def get_unrecognised_message(unrec_id: int) -> Optional[dict]:
+    """One Questions-tab row by id, or None. Added 2026-12-10 for teaching a
+    rule: the rule is built from the row's own stored text and channel, never
+    from text the browser sends back."""
+    with db() as conn:
+        row = conn.execute(
+            "SELECT * FROM channel_unrecognised_messages WHERE id=?", (unrec_id,),
+        ).fetchone()
+        return dict(row) if row else None

@@ -126,3 +126,26 @@ use it; Trend PA drops the forming bar and reads the offset off it
 (`trend_pa.service.broker_offset`). **Any new reader of an hour from a bar
 stamp, or of how a bar closed, must go through one of these.** What it cost
 before is in the engines README, "The signal generator review".
+
+## Dukascopy serves coarser candle files too (2026-12-25, docs/todo/031)
+
+Besides the daily file of minutes that spec 018 verified, the same host serves
+`<CODE>/<year>/<month0>/BID_candles_hour_1.bi5` (a month of hours) and
+`<CODE>/<year>/BID_candles_day_1.bi5` (a year of days). Same 24-byte record
+(seconds, OPEN, CLOSE, LOW, HIGH, volume); the seconds count from the start of
+the month or the year. Checked on gold, 2019-01-02: all four prices equal the
+minute-built day. Sunday's short session is its own daily record, so a daily
+reader keeps Monday to Friday and lets Sunday's move land in Monday's return.
+
+- **Index and commodity codes are not the broker's names.** US 500 is
+  `USA500IDXUSD`; the broker calls it `SP500`, and Japan 225 `Nikkei225`
+  (`JP225` answers 503). The divisor is per instrument: 1000 for metals,
+  indices and yen pairs, 100000 for the other pairs.
+- **The host throttles with HTTP 503 and a 107-byte body, not 429.** On
+  2026-12-25 most requests were refused that way and a year file took about
+  two minutes with backoff. A 503 is not "no such instrument".
+- **Every spread on the account can be measured without placing anything:**
+  the bridge's `/ticks?from=&to=&symbol=` returns bid and ask for any symbol
+  the broker offers, one day at most per call.
+- `tools/refactor_audit`'s undefined-name scan does not follow a walrus inside
+  a comprehension's condition: it reports the bound name as undefined.

@@ -80,6 +80,13 @@
       "reason": "The session-drift trials (docs/todo/018): Asian-hours, Friday and 200-day direction on Dukascopy daily candles. Pure: bars in, trades and verdicts out. Imported only by tools/drift_trials.py, a research script and not an app entrypoint. Pinned by tests/backtest/test_drift_trials.py. Delete this entry if it is wired or removed."
     },
     {
+      "module": "backend.src.services.backtest.trend_trials",
+      "file": "backend/src/services/backtest/trend_trials.py",
+      "loc": 335,
+      "class": "unwired-tool",
+      "reason": "Daily trend following across 13 markets (docs/todo/031): 12-month momentum, the 1/3/12-month blend, and the blend on gold alone, on Dukascopy daily candles. Pure: closes in, daily portfolio returns and a verdict out. Imported only by tools/trend_trials.py, a research script and not an app entrypoint. Pinned by tests/backtest/test_trend_trials.py. Delete this entry if it is wired or removed."
+    },
+    {
       "module": "backend.src.services.reversal_engine.historical_bars",
       "file": "backend/src/services/reversal_engine/historical_bars.py",
       "loc": 242,

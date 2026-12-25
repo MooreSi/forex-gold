@@ -318,6 +318,14 @@ recommendation names a specific template and argues for it against the
 alternatives using this account's own measured trade history — here, why a
 short reachable ladder beats a trail-heavy runner in a 25-pip chop band.*
 
+**Optional: what people are saying about gold.** Set the `ASSETFEED_API_KEY`
+environment variable and the analysis also reads up to seven days of daily
+mention counts and sentiment for gold from the
+[AssetFeed API](https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=forex-gold). The newest day can be a
+day or two old. `ASSETFEED_DAYS` asks for 14, 30, 90, 180 or 365 days if your
+key includes them; a refused key or an empty allowance is explained in the log. It is extra text in the prompt: no order, sizing or risk code
+reads it. Without the variable, nothing is requested.
+
 ---
 
 ## Trading strategies

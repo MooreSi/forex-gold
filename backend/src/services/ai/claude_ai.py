@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from backend.src.config import is_debug as _is_debug
+from backend.src.services.ai import assetfeed
 from backend.src.services.ai import json_reply
 from backend.src.services.ai import provider as ai_provider
 from backend.src.services.ai import provider
@@ -394,6 +395,10 @@ async def request_market_analysis(
         lines += ["", "Recent news headlines related to gold/USD:"]
         for h in news[:8]:
             lines.append(f"  - {h}")
+
+    # Optional, off without ASSETFEED_API_KEY. Debug mode stays offline.
+    if not _is_debug():
+        lines += await assetfeed.gold_lines()
 
     lines += [
         "",

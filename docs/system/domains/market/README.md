@@ -149,3 +149,23 @@ reader keeps Monday to Friday and lets Sunday's move land in Monday's return.
   the broker offers, one day at most per call.
 - `tools/refactor_audit`'s undefined-name scan does not follow a walrus inside
   a comprehension's condition: it reports the bound name as undefined.
+
+## Daily trend following, measured (2026-12-25, docs/todo/031)
+
+Thirteen markets (gold, silver, six FX majors, four indices, WTI), Dukascopy
+days 2003-2025, sized to equal volatility, a full day of lag, the account's
+measured spread charged. Pre-registered; run once.
+
+| Trial | Net a year | Sharpe | t (bar 2.13) | Worst drawdown |
+|---|---|---|---|---|
+| 12-month momentum, 13 markets | +1.72% | 0.31 | +1.44 | -12.5% |
+| 1/3/12-month blend, 13 markets | +1.28% | 0.30 | +1.38 | -12.2% |
+| Blend, gold alone | +3.76% | 0.43 | +2.02 | -27.0% |
+
+**No edge by the bar.** All three are positive after costs in both halves and
+with the spread doubled, which nothing else measured here has been, but 21
+years cannot prove a Sharpe of 0.3. The portfolios did not beat gold alone,
+and gold is the one market that had been looked at before. Spread costs 0.11%
+a year; overnight swap was not charged (the owner reports none) and a version
+with the policy rate charged is weaker on every line. Code:
+`backtest/trend_trials.py`, `tools/trend_trials.py`. Nothing trades from it.

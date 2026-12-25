@@ -28,7 +28,7 @@ import random
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -135,7 +135,8 @@ def cmd_download(a) -> int:
         print(f"  {i + 1}/{len(todo)} {symbol} {year}: {len(body or b'')} bytes", flush=True)
         time.sleep(a.pause)
     if not (root / RATE_FILE).exists():
-        with urllib.request.urlopen(RATE_URL, timeout=60) as resp:
+        # certifi's bundle, as for Dukascopy: a stock python.org build has no CA store.
+        with urllib.request.urlopen(RATE_URL, timeout=60, context=duka._SSL_CTX) as resp:
             (root / RATE_FILE).write_bytes(resp.read())
         print(f"  {RATE_FILE} saved")
     for symbol, year, msg in failed:
@@ -186,11 +187,16 @@ def cmd_verify(a) -> int:
             theirs = _broker_closes(a.bridge, broker)
             ours = {datetime.fromtimestamp(t, timezone.utc).date(): c_ for t, c_ in rows[-60:]}
             both = sorted(set(theirs) & set(ours))
-            ok = [tt.same_price(ours[d], theirs[d]) for d in both]
-            line += f"  vs {broker}: {sum(ok)}/{len(ok)} closes within 2%"
+            # The broker's day ends at its own midnight, two or three hours
+            # from UTC's, and its stamp can fall on the neighbouring date.
+            day = timedelta(days=1)
+            ok = [any(tt.same_price(ours[d], theirs[n]) for n in (d - day, d, d + day)
+                      if n in theirs) for d in both]
+            line += f"  vs {broker}: {sum(ok)}/{len(ok)} closes within 2% of a neighbouring day"
             if both:
                 line += f" (e.g. {both[-1]}: {ours[both[-1]]:.5g} vs {theirs[both[-1]]:.5g})"
-            bad += not ok or not all(ok)
+            # One wild day is not a wrong divisor; a wrong divisor misses every day.
+            bad += sum(ok) < 0.9 * max(1, len(ok))
         bad += c <= 0
         print(line)
     return 1 if bad else 0

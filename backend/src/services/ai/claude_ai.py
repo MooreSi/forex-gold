@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from backend.src.config import is_debug as _is_debug
+from backend.src.services.ai import assetfeed
 from backend.src.services.ai import json_reply
 from backend.src.services.ai import provider as ai_provider
 from backend.src.services.ai import provider
@@ -395,6 +396,10 @@ async def request_market_analysis(
         for h in news[:8]:
             lines.append(f"  - {h}")
 
+    # Optional, off without ASSETFEED_API_KEY. Debug mode stays offline.
+    gold = [] if _is_debug() else await assetfeed.gold_lines()
+    lines += gold
+
     lines += [
         "",
         "Task: Provide a complete gold market analysis covering today's likely price range, "
@@ -436,6 +441,9 @@ async def request_market_analysis(
             _label, _summary = strategy_catalogue.describe(_rec, strategies)
             data["strategy_label"]   = _label
             data["strategy_summary"] = _summary
+        if gold:  # name the source where the answer is read
+            data["disclaimer"] = (
+                f"{data.get('disclaimer') or ''} {assetfeed.SOURCE_LINE}".strip())
         data["fetched_news"]  = bool(news)
         data["news_count"]    = len(news)
         data["generated_at"]  = datetime.now(timezone.utc).isoformat()

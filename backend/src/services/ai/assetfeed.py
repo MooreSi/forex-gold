@@ -20,6 +20,12 @@ import httpx
 log = logging.getLogger(__name__)
 
 _URL = "https://api.assetfeed.com/api/v2/get_chart_data"
+# Printed under the answer whenever the lines below went into the prompt.
+SOURCE_LINE = (
+    "Gold mention and sentiment data: AssetFeed (https://assetfeed.com/"
+    "market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations"
+    "&utm_content=forex-gold)"
+)
 # Window lengths the chart endpoint accepts.
 _DAY_CHOICES = (3, 7, 14, 30, 90, 180, 365)
 

@@ -397,8 +397,8 @@ async def request_market_analysis(
             lines.append(f"  - {h}")
 
     # Optional, off without ASSETFEED_API_KEY. Debug mode stays offline.
-    if not _is_debug():
-        lines += await assetfeed.gold_lines()
+    gold = [] if _is_debug() else await assetfeed.gold_lines()
+    lines += gold
 
     lines += [
         "",
@@ -441,6 +441,9 @@ async def request_market_analysis(
             _label, _summary = strategy_catalogue.describe(_rec, strategies)
             data["strategy_label"]   = _label
             data["strategy_summary"] = _summary
+        if gold:  # name the source where the answer is read
+            data["disclaimer"] = (
+                f"{data.get('disclaimer') or ''} {assetfeed.SOURCE_LINE}".strip())
         data["fetched_news"]  = bool(news)
         data["news_count"]    = len(news)
         data["generated_at"]  = datetime.now(timezone.utc).isoformat()

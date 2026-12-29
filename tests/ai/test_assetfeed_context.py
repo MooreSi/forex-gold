@@ -60,12 +60,13 @@ def _lines():
     return asyncio.run(assetfeed.gold_lines())
 
 
-def _prompt(monkeypatch, debug=False):
+def _analyse(monkeypatch, debug=False, reply=_REPLY):
+    """The prompt the model was given and the answer the user is shown."""
     seen: list[str] = []
 
     async def complete(cfg, system, prompt, max_tokens, timeout=30):
         seen.append(prompt)
-        return _REPLY
+        return reply
 
     async def no_news():
         return []
@@ -79,7 +80,11 @@ def _prompt(monkeypatch, debug=False):
         cfg={}, strategies=[],
     ))
     assert "error" not in result
-    return seen[0]
+    return seen[0], result
+
+
+def _prompt(monkeypatch, debug=False):
+    return _analyse(monkeypatch, debug)[0]
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
@@ -230,3 +235,32 @@ def test_debug_mode_stays_off_the_network(monkeypatch):
 
     assert "AssetFeed" not in _prompt(monkeypatch, debug=True)
     assert seen == []
+
+
+_SOURCE = (
+    "Gold mention and sentiment data: AssetFeed (https://assetfeed.com/"
+    "market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations"
+    "&utm_content=forex-gold)"
+)
+
+
+@pytest.mark.parametrize("own", [None, "Not financial advice."])
+def test_the_answer_names_assetfeed_when_its_data_was_used(monkeypatch, own):
+    _serve(monkeypatch, {"mentions": _body(_MENTIONS), "index": _body(_INDEX)})
+    reply = _REPLY if own is None else f'{_REPLY[:-1]},"disclaimer":"{own}"}}'
+
+    _, result = _analyse(monkeypatch, reply=reply)
+
+    # The panel prints `disclaimer` under the answer; the model's words stay.
+    assert result["disclaimer"] == (_SOURCE if own is None else f"{own} {_SOURCE}")
+
+
+@pytest.mark.parametrize("why", ["no key", "debug", "api down"])
+def test_no_source_line_when_no_data_was_added(monkeypatch, why):
+    _serve(monkeypatch, {"mentions": 500, "index": 500})
+    if why == "no key":
+        monkeypatch.delenv("ASSETFEED_API_KEY")
+
+    _, result = _analyse(monkeypatch, debug=why == "debug")
+
+    assert "AssetFeed" not in str(result)

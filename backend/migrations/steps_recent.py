@@ -363,4 +363,12 @@ _RECENT: list[tuple[int, str, object]] = [
     (66, "Per-level-type refusal list for the Asian session, empty by default", [
         "ALTER TABLE vantage_risk_settings ADD COLUMN re_asian_blocked_level_types TEXT NOT NULL DEFAULT ''",
     ]),
+
+    # Risk > Adaptive risk (docs/todo/032, owner 2026-12-30). A display
+    # switch: on, the Risk page shows what each source and strategy would be
+    # sized at on its own record and what that rule would have been worth.
+    # No order path reads it and no lot size changes either way.
+    (67, "Adaptive risk, observe only (off)", [
+        "ALTER TABLE vantage_risk_settings ADD COLUMN adaptive_risk_observe_enabled INTEGER NOT NULL DEFAULT 0",
+    ]),
 ]

@@ -58,6 +58,7 @@ from backend.src.api.routers import trend_pa as trend_pa_router
 from backend.src.api.routers import brain as brain_router
 from backend.src.api.routers import fill_cost as fill_cost_router
 from backend.src.api.routers import gex as gex_router
+from backend.src.api.routers import adaptive_risk as adaptive_risk_router
 from backend.src.api.routers import calendar as calendar_router
 from backend.src.api.routers import chart_drawings as chart_drawings_router
 from backend.src.api.routers import setforget as setforget_router
@@ -109,6 +110,7 @@ ROUTERS = (
     brain_router.router,
     fill_cost_router.router,
     gex_router.router,
+    adaptive_risk_router.router,
     settings_router.router,
     log_bundle_router.router,
     latency_router.router,

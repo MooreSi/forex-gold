@@ -113,6 +113,53 @@ A manual Limit order is selectable through any pause (frontend gate
 `limitOrderDisabledReason`); a manual Market order is not, because
 `open_trade` refuses it. Whether it should is open: `docs/simon-handover/050`.
 
+## Adaptive risk is observe-only, and what its retrospective found (2026-12-30, docs/todo/032)
+
+Owner: "is it feasible to implement an adaptive market trading bot ... build
+this in and make it a setting/toggle". Four of the five things asked for
+(strategy by regime, volatility sizing, adaptive stops and targets, a
+self-tuner) already existed, measured and off; see the table in the spec. What
+did not exist is sizing each (source, strategy) "book" by its own record.
+
+- `risk/evidence_risk.py` (pure): from a book's newest 100 CLOSED trades, x1.00
+  when mean R > 0 with t >= 1, x0.25 when mean R < 0 with t <= -1, x0.50
+  otherwise or under 20 trades. Never above 1.0. A trade counts as evidence
+  only if it closed strictly before the next one opened.
+- `analytics/evidence_risk_report.py`: each book's standing multiplier, and a
+  scoreboard in R that keeps `size_only_r` (what trading smaller was worth)
+  apart from `skill_r` (what choosing where to cut was worth, day-block
+  bootstrap interval, both halves).
+- `GET /api/risk/adaptive`; switch `adaptive_risk_observe_enabled` (migration
+  67, off, synced), Trading > Risk > Adaptive risk.
+
+**It sizes nothing.** No order path imports either module and nothing but the
+report reads the switch; both are pinned
+(`tests/risk/test_evidence_risk.py`, `tests/risk/test_adaptive_risk_switch.py`).
+Multiplying a lot by it is phase 2: owner sign-off and a demo session.
+
+**The constants are not settings, on purpose.** They were fixed on
+`FROZEN_ON` (2026-12-30) before the retrospective ran; trades opened after
+that day are the only ones that can prove the rule. Retuning any of them
+means a new freeze date and a forward test that starts again.
+
+**Retrospective, 1,709 real trades, 3 Sep - 30 Dec 2026:** as traded -207.8R
+(profit factor 0.749); under the rule -75.9R (0.797). Of the 131.9R saved,
+113.5R is size alone (mean multiplier 0.45), which Max lot size does without
+any of this. Skill +18.5R, 95% interval about [+2, +35], halves -2.5 / +12.9:
+**fails the bar** written beforehand (both halves positive). The tiers order
+the right way round (x1.00: 129 trades at +0.104R; x0.50: 1,007 at -0.135R;
+x0.25: 573 at -0.149R). It does not make the book profitable.
+
+**Any rule that cuts size "beats" a losing book.** That is why the flat
+control (the same total exposure spread evenly) is in the score, the same
+control handover 040 used. A sizing idea reported without it is reporting
+"we traded less".
+
+**The trade table's stamps are on the broker's clock**, ahead of this
+machine's, so the report takes "now" for the standing verdicts as after every
+row rather than `time.time()`, which would leave out the last two or three
+hours of closed trades.
+
 ## Open questions
 
 - The Expert Tunables clamp ranges are "documented guesses, flagged for review" — the bounds themselves are unvalidated.

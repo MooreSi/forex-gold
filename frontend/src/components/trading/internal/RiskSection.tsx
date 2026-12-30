@@ -4,6 +4,7 @@ import { useSettingsResource } from "@/components/settings/hooks/useSettingsReso
 import { SettingsField } from "@/components/settings/internal/SettingsField";
 import { SettingsToggle } from "@/components/settings/internal/SettingsToggle";
 import { RISK_GROUPS, type RiskField } from "../content/risk";
+import { AdaptiveRiskCard } from "./AdaptiveRiskCard";
 import { DailyGoalSection } from "./DailyGoalSection";
 import { PerTradeSizingSection } from "./PerTradeSizingSection";
 
@@ -139,6 +140,11 @@ export function RiskSection() {
                 save={(body) => risk.save(body)} />
             </div>
           )}
+          {group.fields.filter((f) => f.adaptive).map((f) => (
+            <div key={f.key} className="mt-3">
+              <AdaptiveRiskCard on={on(f.key)} />
+            </div>
+          ))}
         </section>
       ))}
 

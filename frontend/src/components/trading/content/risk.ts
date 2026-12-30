@@ -31,6 +31,8 @@ export interface RiskField {
   sizing?: boolean;
   /** Drawn by DailyGoalSection: a switch, a %/$ choice and one slider. */
   goal?: boolean;
+  /** The AdaptiveRiskCard is drawn under this switch while it is on. */
+  adaptive?: boolean;
 }
 
 export interface RiskGroup {
@@ -269,6 +271,18 @@ export const RISK_GROUPS: RiskGroup[] = [
       "The Tier-1 safety layer. It also takes over position sizing and adds its own pre-trade gates, which is why the give-back guard above is deliberately NOT behind it.",
     fields: [
       { key: "risk_governor_enabled", label: "Risk governor", kind: "toggle" },
+    ],
+  },
+  {
+    title: "Adaptive risk",
+    blurb:
+      "Sizes each source and strategy by its own record, the way a desk gives a trader more or less capital. Observe only: it shows what it would do and changes no lot size.",
+    fields: [
+      {
+        key: "adaptive_risk_observe_enabled", kind: "toggle", adaptive: true,
+        label: "Adaptive risk (observe only)",
+        hint: "Shows the size each source and strategy would have earned from its last 100 closed trades (full, half or a quarter, never more than now) and scores that rule on trades it has not seen. No order is sized by it.",
+      },
     ],
   },
 ];

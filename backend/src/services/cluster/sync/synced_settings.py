@@ -195,4 +195,7 @@ SYNCED_SETTINGS_KEYS = (
     # Level types refused in the Asian session only (migration 66): the
     # engine that reads it runs on whichever node trades.
     "re_asian_blocked_level_types",
+    # Adaptive risk, observe only (migration 67): a display switch, synced so
+    # both dashboards show the same card.
+    "adaptive_risk_observe_enabled",
 )

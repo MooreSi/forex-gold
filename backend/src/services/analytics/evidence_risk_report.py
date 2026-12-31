@@ -39,9 +39,12 @@ import numpy as np
 from backend.src.services.analytics import trade_table as _trade_table
 from backend.src.services.risk import evidence_risk as _rule
 
-__all__ = ["for_window", "build", "scoreboard"]
+__all__ = ["for_window", "build", "scoreboard", "trades_from"]
 
 SETTING = "adaptive_risk_observe_enabled"
+# Phase 2: the switch that makes `risk/evidence_sizing` cut lots by this rule.
+# Read here only to say so on the card, and to keep the card up while it acts.
+ACT_SETTING = "adaptive_risk_act_enabled"
 MIN_SCORED = 200
 RESAMPLES = 4_000
 _SEED = 32
@@ -139,9 +142,16 @@ def _day(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
 
 
+def trades_from(rows: Sequence[dict]) -> list[_rule.Trade]:
+    """The trade table's rows as the rule reads them, oldest first. The one
+    reader, shared with `risk/evidence_sizing`, so the card and the order
+    cannot disagree about which trades count."""
+    return sorted((t for t in map(_trade, rows) if t is not None), key=lambda t: t.open_ts)
+
+
 def build(rows: Sequence[dict], now_ts: float) -> dict:
     """The whole report from the trade table's rows."""
-    trades = sorted((t for t in map(_trade, rows) if t is not None), key=lambda t: t.open_ts)
+    trades = trades_from(rows)
     verdicts = _rule.replay(trades)
     scored = [(_day(t.open_ts), v.multiplier, t.r) for t, v in zip(trades, verdicts)]
     forward = [s for t, s in zip(trades, scored) if t.open_ts >= _FORWARD_FROM]
@@ -173,13 +183,17 @@ def build(rows: Sequence[dict], now_ts: float) -> dict:
 
 async def for_window(engine: Any, days: int) -> dict:
     """The report for the last `days`, or `{"enabled": False}` with the switch
-    off, in which case nothing is read."""
-    if not bool(_settings().get(SETTING, 0)):
+    off, in which case nothing is read. While the rule is sizing trades the
+    report is on whatever the display switch says, and carries `acting`."""
+    settings = _settings()
+    acting = bool(settings.get(ACT_SETTING, 0))
+    if not (acting or bool(settings.get(SETTING, 0))):
         return {"enabled": False}
+    said = {"acting": True} if acting else {}
     table = await _trade_table.closed_trades(engine, days)
     if table.get("error"):
-        return {"enabled": True, "note": table["error"]}
+        return {"enabled": True, **said, "note": table["error"]}
     # Every row in the table is a closed trade, and its stamps are on the
     # broker's clock, which runs ahead of this machine's. So "now" for the
     # standing verdicts is after all of them, not time.time().
-    return await asyncio.to_thread(build, table.get("rows") or [], math.inf)
+    return {**await asyncio.to_thread(build, table.get("rows") or [], math.inf), **said}

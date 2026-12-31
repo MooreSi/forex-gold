@@ -18,10 +18,11 @@ opened after that day is one the rule has never seen. A rule that can be
 retuned after reading its own score cannot be forward-tested, so moving any of
 them means a new freeze date and a forward test that starts again.
 
-**Nothing sizes an order with this.** It is read by one report
-(`analytics/evidence_risk_report`). Wiring it into lot size is phase 2 of the
-spec and needs the owner and a demo session;
-`tests/risk/test_evidence_risk.py` fails if an order-path package imports it.
+**Two readers, and only two.** The report (`analytics/evidence_risk_report`)
+shows it; `risk/evidence_sizing` cuts a lot by it, behind its own switch, off
+by default (phase 2, owner sign-off 2026-12-31). No order-path package imports
+this module itself: `tests/risk/test_evidence_risk.py` fails if one does, and
+`tests/risk/test_evidence_sizing.py` pins the three callers of the sizing step.
 
 Pure: trades in, verdicts out.
 """

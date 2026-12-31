@@ -113,7 +113,7 @@ A manual Limit order is selectable through any pause (frontend gate
 `limitOrderDisabledReason`); a manual Market order is not, because
 `open_trade` refuses it. Whether it should is open: `docs/simon-handover/050`.
 
-## Adaptive risk is observe-only, and what its retrospective found (2026-12-30, docs/todo/032)
+## Adaptive risk: a display, a sizing switch, and what its retrospective found (2026-12-30/31, docs/todo/032)
 
 Owner: "is it feasible to implement an adaptive market trading bot ... build
 this in and make it a setting/toggle". Four of the five things asked for
@@ -132,10 +132,38 @@ did not exist is sizing each (source, strategy) "book" by its own record.
 - `GET /api/risk/adaptive`; switch `adaptive_risk_observe_enabled` (migration
   67, off, synced), Trading > Risk > Adaptive risk.
 
-**It sizes nothing.** No order path imports either module and nothing but the
-report reads the switch; both are pinned
-(`tests/risk/test_evidence_risk.py`, `tests/risk/test_adaptive_risk_switch.py`).
-Multiplying a lot by it is phase 2: owner sign-off and a demo session.
+**The display switch sizes nothing.** Nothing but the report reads
+`adaptive_risk_observe_enabled` (`tests/risk/test_adaptive_risk_switch.py`).
+
+**A second switch does (phase 2, owner sign-off 2026-12-31 for the demo
+account).** `adaptive_risk_act_enabled` (migration 68, off, synced) makes
+`risk/evidence_sizing.scale_lot` cut a new automated trade's lot to x0.50 or
+x0.25 by its book's standing. Things that are easy to get wrong about it:
+
+- **Three callers, pinned**: `signals/resolution.py` (last step, after
+  volatility sizing), `trading/limit_order_signal.py`, and the Reversal
+  Engine's template limit route, which re-sizes after resolution. **Instant
+  market entry is not wired**, nor ORB, Set & Forget or anything typed.
+- **It is applied once.** A trade the Mac resolves and forwards to the VPS is
+  cut on the Mac; the VPS calls `open_trade` with the lot it is sent and does
+  not resolve again. Putting the cut inside `open_trade` would cut it twice.
+- **It cannot reach a template that stages its own lots** (override off, no
+  template risk %): the EA ignores the lot it is sent, so the step leaves the
+  lot alone rather than record a cut that did not happen. With the EA template
+  override on, every leg carries the cut lot.
+- **The book is named as the trade table names it** (`book_for`, pinned
+  against `ticket_maps._label_for` and `strategy_display_label`). A trade DPM
+  takes over is filed under "DPM" in the table, so it does not add to the
+  record of the strategy it was opened under.
+- **It multiplies whatever came before it.** The channel scorecard can still
+  put x1.3 on a channel with a win rate of 55% (`channels/repo.py`); "never
+  sizes up" means never above the lot it is handed.
+- **When the history cannot be read** (bridge down, slower than 3s) it uses
+  the last reading, and with none leaves the lot as sized. It never refuses a
+  trade. The reading is kept for five minutes and dropped on a demo/live
+  switch.
+- **The scoreboard stays valid while it acts**, because it is in R, and R does
+  not change with the lot.
 
 **The constants are not settings, on purpose.** They were fixed on
 `FROZEN_ON` (2026-12-30) before the retrospective ran; trades opened after

@@ -75,3 +75,45 @@ describe("adaptive risk on the Risk tab", () => {
     expect(JSON.parse(String(writes[0].body))).toEqual({ adaptive_risk_observe_enabled: 1 });
   });
 });
+
+/**
+ * Phase 2 (owner, 2026-12-31): a second switch makes the rule size trades.
+ * It is its own column, off by default, and the card is up whenever it is on,
+ * whatever the display switch says: a rule that is cutting lots is never hidden.
+ */
+describe("the switch that sizes trades", () => {
+  const ACT = "Size new trades by it";
+
+  it("is offered, off, and says what it does to a lot", async () => {
+    render(<RiskSection />);
+    const toggle = await screen.findByLabelText(ACT);
+    expect(toggle).not.toBeChecked();
+    const group = screen.getByTestId("risk-group-Adaptive risk");
+    expect(group).toHaveTextContent(/half or a quarter/);
+    expect(group).toHaveTextContent(/never more/i);
+    expect(group).toHaveTextContent(/demo/i);
+  });
+
+  it("writes its own column and nothing else", async () => {
+    render(<RiskSection />);
+    await userEvent.click(await screen.findByLabelText(ACT));
+    await waitFor(() => expect(calls.some((c) => c.method !== "GET")).toBe(true));
+    const writes = calls.filter((c) => c.method !== "GET");
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0].body))).toEqual({ adaptive_risk_act_enabled: 1 });
+  });
+
+  it("shows the report while it is on, even with the display switch off", async () => {
+    risk = { ...risk, adaptive_risk_observe_enabled: 0, adaptive_risk_act_enabled: 1 };
+    render(<RiskSection />);
+    expect(await screen.findByTestId("adaptive-risk")).toBeInTheDocument();
+    expect(asked()).toHaveLength(1);
+  });
+
+  it("draws one card, not two, with both switches on", async () => {
+    risk = { ...risk, adaptive_risk_observe_enabled: 1, adaptive_risk_act_enabled: 1 };
+    render(<RiskSection />);
+    await screen.findByTestId("adaptive-risk");
+    expect(screen.getAllByTestId("adaptive-risk")).toHaveLength(1);
+  });
+});

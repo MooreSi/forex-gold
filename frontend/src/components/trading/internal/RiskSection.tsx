@@ -142,7 +142,8 @@ export function RiskSection() {
           )}
           {group.fields.filter((f) => f.adaptive).map((f) => (
             <div key={f.key} className="mt-3">
-              <AdaptiveRiskCard on={on(f.key)} />
+              <AdaptiveRiskCard
+                on={on(f.key) || group.fields.some((g) => g.adaptiveAct && on(g.key))} />
             </div>
           ))}
         </section>

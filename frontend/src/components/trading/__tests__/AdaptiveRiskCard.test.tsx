@@ -146,3 +146,51 @@ describe("AdaptiveRiskCard", () => {
     expect(methods.every((m) => m === "GET")).toBe(true);
   });
 });
+
+/**
+ * Phase 2: the same card while the rule is sizing trades. It must say so, and
+ * must stop saying it changes nothing.
+ */
+describe("AdaptiveRiskCard while the rule sizes trades", () => {
+  it("says it is sizing trades, and no longer says it changes nothing", async () => {
+    body = { ...REPORT, acting: true };
+    render(<AdaptiveRiskCard on />);
+    const card = await screen.findByTestId("adaptive-risk");
+    expect(within(card).getByTestId("adaptive-state")).toHaveTextContent(/Sizing trades/);
+    expect(card).not.toHaveTextContent(/Observe only/);
+    expect(card).not.toHaveTextContent(/No lot size changes/);
+  });
+
+  it("heads the size column as what a trade gets, not what it would get", async () => {
+    body = { ...REPORT, acting: true };
+    render(<AdaptiveRiskCard on />);
+    const card = await screen.findByTestId("adaptive-risk");
+    expect(card).toHaveTextContent(/Trades at/);
+    expect(card).not.toHaveTextContent(/Would trade at/);
+  });
+
+  it("says what it leaves alone", async () => {
+    body = { ...REPORT, acting: true };
+    render(<AdaptiveRiskCard on />);
+    const state = await screen.findByTestId("adaptive-state");
+    expect(state).toHaveTextContent(/never sizes up/i);
+    expect(state).toHaveTextContent(/lot you type/i);
+  });
+
+  it("while only watching, the state line is the observe one", async () => {
+    // The control: without `acting` the wording must not move.
+    render(<AdaptiveRiskCard on />);
+    const state = await screen.findByTestId("adaptive-state");
+    expect(state).toHaveTextContent(/Observe only/);
+    expect(state).not.toHaveTextContent(/Sizing trades/);
+    expect(screen.getByTestId("adaptive-risk")).toHaveTextContent(/Would trade at/);
+  });
+
+  it("still has nothing to press", async () => {
+    body = { ...REPORT, acting: true };
+    render(<AdaptiveRiskCard on />);
+    const card = await screen.findByTestId("adaptive-risk");
+    expect(within(card).queryAllByRole("button")).toEqual([]);
+    expect(within(card).queryAllByRole("checkbox")).toEqual([]);
+  });
+});

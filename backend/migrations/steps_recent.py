@@ -371,4 +371,12 @@ _RECENT: list[tuple[int, str, object]] = [
     (67, "Adaptive risk, observe only (off)", [
         "ALTER TABLE vantage_risk_settings ADD COLUMN adaptive_risk_observe_enabled INTEGER NOT NULL DEFAULT 0",
     ]),
+
+    # Adaptive risk, acting (docs/todo/032 phase 2, owner 2026-12-31). Unlike
+    # 67 this one IS read on the order path: on, risk/evidence_sizing cuts a
+    # new automated trade's lot to x0.50 or x0.25 by its book's record. Off
+    # by default; it only ever cuts.
+    (68, "Adaptive risk sizes trades (off)", [
+        "ALTER TABLE vantage_risk_settings ADD COLUMN adaptive_risk_act_enabled INTEGER NOT NULL DEFAULT 0",
+    ]),
 ]

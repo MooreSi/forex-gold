@@ -35,6 +35,7 @@ from backend.src.services.risk.governor import (
 )
 from backend.src.services.risk import capability_gates as _caps
 from backend.src.services.risk import lot_sizing
+from backend.src.services.risk import evidence_sizing as _evidence_sizing
 from backend.src.services.risk import vol_target as _vol_target
 from backend.src.services.risk.strategy_params import get_strategy_params
 from backend.src.services.risk.schedule import check_trading_schedule
@@ -759,6 +760,14 @@ async def resolve_open_trade_params(
         fixed=bool(lot_size_override or _sig_lot or _lot_is_template_fixed
                    or (strategy_lot > 0 and (not _is_template
                                              or rs.get("risk_governor_enabled")))))
+
+    # Adaptive risk (docs/todo/032 phase 2): untouched unless its switch is
+    # on. Last, so it cuts the lot that would otherwise be sent. A lot a
+    # person typed is never cut.
+    if not lot_size_override:
+        lot_size = await _evidence_sizing.scale_lot(
+            lot_size, rs, bridge=bridge, source=_ch_src, strategy=strategy,
+            template=_template if _is_template else None)
 
     return {
         "sig": sig,

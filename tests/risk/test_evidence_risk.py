@@ -5,7 +5,9 @@ CLOSED before it (newest 100) decide a multiplier: 1.00 proven, 0.50 unproven,
 0.25 failing. Never above 1.0.
 
 Pure: numbers in, a verdict out. Nothing here reads a database, a setting or a
-broker, and nothing on an order path reads this module (pinned at the bottom).
+broker, and no order-path package imports this module (pinned at the bottom).
+Since 2026-12-31 an order can be sized by it, but only through
+`risk/evidence_sizing`, behind its own switch: see test_evidence_sizing.py.
 """
 from __future__ import annotations
 
@@ -173,7 +175,7 @@ class TestStanding:
         assert er.standing(trades, now_ts=190)[book].n == 19
 
 
-# ── nothing that sizes or places an order reads this ─────────────────────────
+# ── no order-path package reads this directly (evidence_sizing is the door) ──
 
 ORDER_PATH_PACKAGES = ("trading", "positions", "broker", "signals", "reversal_engine",
                        "breakout_signal", "trend_pa", "setforget", "dpm")

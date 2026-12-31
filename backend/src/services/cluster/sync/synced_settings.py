@@ -198,4 +198,8 @@ SYNCED_SETTINGS_KEYS = (
     # Adaptive risk, observe only (migration 67): a display switch, synced so
     # both dashboards show the same card.
     "adaptive_risk_observe_enabled",
+    # Adaptive risk sizing trades (migration 68). The node that trades is the
+    # one that reads it, so a switch that stayed on the other node would show
+    # on and size nothing.
+    "adaptive_risk_act_enabled",
 )

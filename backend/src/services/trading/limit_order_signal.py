@@ -54,6 +54,7 @@ import asyncio
 import json
 import logging
 
+from backend.src.services.risk import evidence_sizing
 from backend.src.services.risk import governor as _gov
 from backend.src.services.risk import lot_sizing
 from backend.src.services.risk import pause_message
@@ -410,6 +411,11 @@ async def handle_limit_order_signal(
     else:
         lot = (lot_sizing.global_fixed_lot(rs)
                or suggest_lot_size_fn(price, stop_loss, balance, lot_sizing.global_risk_pct(rs)))
+    # Adaptive risk (docs/todo/032 phase 2): untouched unless its switch is
+    # on. Named as the pending order's row is, below.
+    lot = await evidence_sizing.scale_lot(
+        lot, rs, bridge=bridge, source=f"Telegram Auto ({source_label})",
+        strategy=manage_strategy, template=_template)
     try:
         lot_sizing.refuse_unplaceable(lot, rs)
     except lot_sizing.UnplaceableLot as exc:

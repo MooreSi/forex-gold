@@ -96,10 +96,20 @@ function Report() {
 
   return (
     <div data-testid="adaptive-risk" className="space-y-2">
-      <p className="rounded border border-line bg-surface-2 px-2 py-1.5 text-[11px] text-ink-2">
-        Observe only. No lot size changes. This shows the size each source and strategy would
-        have earned on its own record, and what sizing that way would have been worth.
-      </p>
+      {data.acting ? (
+        <p data-testid="adaptive-state"
+          className="rounded border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-ink-1">
+          Sizing trades. Each new automated trade is cut to the size shown for its source and
+          strategy. It never sizes up and never goes under 0.01. A lot you type, instant market
+          entry and a template that sets its own lots are left alone.
+        </p>
+      ) : (
+        <p data-testid="adaptive-state"
+          className="rounded border border-line bg-surface-2 px-2 py-1.5 text-[11px] text-ink-2">
+          Observe only. No lot size changes. This shows the size each source and strategy would
+          have earned on its own record, and what sizing that way would have been worth.
+        </p>
+      )}
 
       <table className="w-full text-[11px]">
         <thead>
@@ -109,7 +119,7 @@ function Report() {
             <th className="py-1 font-medium">Trades</th>
             <th className="py-1 font-medium">Average</th>
             <th className="py-1 font-medium">Record</th>
-            <th className="py-1 font-medium">Would trade at</th>
+            <th className="py-1 font-medium">{data.acting ? "Trades at" : "Would trade at"}</th>
           </tr>
         </thead>
         <tbody className="num">

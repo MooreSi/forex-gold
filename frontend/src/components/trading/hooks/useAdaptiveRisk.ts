@@ -36,6 +36,8 @@ export interface AdaptiveBoard {
 
 export interface AdaptiveRisk {
   enabled: boolean;
+  /** Present and true while the rule is sizing new trades, not only shown. */
+  acting?: boolean;
   /** Set instead of the figures when the trades could not be read. */
   note?: string | null;
   frozen_on?: string;

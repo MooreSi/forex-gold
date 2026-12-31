@@ -18,6 +18,7 @@ import json
 import logging
 import time as _time
 
+from backend.src.services.risk import evidence_sizing
 from backend.src.services.risk import lot_sizing
 from backend.src.services.risk import vol_target
 from backend.src.services.risk import governor as _gov
@@ -699,6 +700,11 @@ class _LiveExecuteMixin:
             # Untouched unless vol_target_sizing_enabled is on (docs/todo/016).
             lot_size = await vol_target.scale_lot(
                 _sized.lot, _rs, source="Reversal Engine", fixed=_sized.fixed)
+            # Adaptive risk (docs/todo/032 phase 2): this route re-sizes the
+            # template lot after resolution, so resolution's own cut is redone.
+            lot_size = await evidence_sizing.scale_lot(
+                lot_size, _rs, bridge=self._bridge, source="Reversal Engine",
+                strategy=strategy, template=_template)
             try:
                 lot_sizing.refuse_unplaceable(lot_size, _rs)
             except lot_sizing.UnplaceableLot as exc:

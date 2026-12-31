@@ -183,3 +183,52 @@ def test_a_trade_table_error_is_passed_on_not_scored_as_no_trades(monkeypatch):
     table = _Table({"rows": [], "error": "MT5 bridge is not connected"})
     out = _run(monkeypatch, enabled=1, table=table)
     assert out == {"enabled": True, "note": "MT5 bridge is not connected"}
+
+
+# ── the report when the rule is sizing trades (phase 2) ──────────────────────
+
+def _run_with(monkeypatch, settings, table):
+    monkeypatch.setattr(rep, "_settings", lambda: settings)
+    monkeypatch.setattr(rep, "_trade_table", table)
+    return asyncio.run(rep.for_window(object(), 365))
+
+
+def test_it_says_when_the_rule_is_sizing_trades(monkeypatch):
+    table = _Table({"rows": [_row(1, 1.0)], "error": None})
+    out = _run_with(monkeypatch, {"adaptive_risk_observe_enabled": 1,
+                                  "adaptive_risk_act_enabled": 1}, table)
+    assert out["acting"] is True
+
+
+def test_watching_alone_is_not_reported_as_sizing(monkeypatch):
+    # The control: a card that said "sizing your trades" while it was only
+    # watching would be believed.
+    table = _Table({"rows": [_row(1, 1.0)], "error": None})
+    out = _run_with(monkeypatch, {"adaptive_risk_observe_enabled": 1,
+                                  "adaptive_risk_act_enabled": 0}, table)
+    assert "acting" not in out
+
+
+def test_sizing_with_the_display_switch_off_still_shows_the_report(monkeypatch):
+    # A rule that is cutting lots must never be invisible.
+    table = _Table({"rows": [_row(1, 1.0)], "error": None})
+    out = _run_with(monkeypatch, {"adaptive_risk_observe_enabled": 0,
+                                  "adaptive_risk_act_enabled": 1}, table)
+    assert out["enabled"] is True and out["acting"] is True
+    assert table.calls == [365]
+
+
+def test_a_trade_table_error_while_sizing_still_says_it_is_sizing(monkeypatch):
+    table = _Table({"rows": [], "error": "MT5 bridge is not connected"})
+    out = _run_with(monkeypatch, {"adaptive_risk_act_enabled": 1}, table)
+    assert out == {"enabled": True, "acting": True, "note": "MT5 bridge is not connected"}
+
+
+def test_the_sizing_step_and_the_report_read_the_same_trades():
+    # One reader of the rows, so the card and the order cannot disagree about
+    # which trades count.
+    rows = [_row(3, 1.0), {"source": "x", "strategy": "y", "open_ts": 1, "close_ts": 2, "rr": None},
+            _row(1, -1.0)]
+    trades = rep.trades_from(rows)
+    assert [t.r for t in trades] == [-1.0, 1.0]         # oldest first, the unscored row dropped
+    assert rep.build(rows, 1e12)["history"]["n"] == len(trades)

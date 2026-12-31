@@ -33,6 +33,9 @@ export interface RiskField {
   goal?: boolean;
   /** The AdaptiveRiskCard is drawn under this switch while it is on. */
   adaptive?: boolean;
+  /** The switch that makes the adaptive rule size trades. The card is also
+   *  drawn while this is on, so a rule that is cutting lots is never hidden. */
+  adaptiveAct?: boolean;
 }
 
 export interface RiskGroup {
@@ -276,12 +279,17 @@ export const RISK_GROUPS: RiskGroup[] = [
   {
     title: "Adaptive risk",
     blurb:
-      "Sizes each source and strategy by its own record, the way a desk gives a trader more or less capital. Observe only: it shows what it would do and changes no lot size.",
+      "Sizes each source and strategy by its own record, the way a desk gives a trader more or less capital. The first switch only shows what it would do and changes no lot size. The second makes it size new trades.",
     fields: [
       {
         key: "adaptive_risk_observe_enabled", kind: "toggle", adaptive: true,
         label: "Adaptive risk (observe only)",
         hint: "Shows the size each source and strategy would have earned from its last 100 closed trades (full, half or a quarter, never more than now) and scores that rule on trades it has not seen. No order is sized by it.",
+      },
+      {
+        key: "adaptive_risk_act_enabled", kind: "toggle", adaptiveAct: true,
+        label: "Size new trades by it",
+        hint: "Cuts the lot of each new automated trade to what its source and strategy has earned: full, half or a quarter. Never more than it would otherwise be, never under 0.01. A lot you type is not cut, nor is instant market entry or a template that sets its own lots. On your history this lost less, mostly by trading smaller; the choosing is not proven. Try it on demo first.",
       },
     ],
   },

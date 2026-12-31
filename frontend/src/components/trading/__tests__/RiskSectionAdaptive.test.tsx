@@ -117,3 +117,37 @@ describe("the switch that sizes trades", () => {
     expect(screen.getAllByTestId("adaptive-risk")).toHaveLength(1);
   });
 });
+
+/**
+ * Found on screen, 2026-12-31: the card polls every five minutes, so after
+ * the sizing switch went on it went on saying "Observe only. No lot size
+ * changes." until the next poll. The wording follows the switch on the page,
+ * which is the settings row just saved, not the last report.
+ */
+describe("the card's wording follows the switch, not the last report", () => {
+  function reportSays(acting: boolean) {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const body = String(url) === "/api/risk/adaptive"
+        ? (acting ? { ...REPORT, acting: true } : REPORT) : risk;
+      return { ok: true, status: 200, json: async () => body };
+    }));
+  }
+
+  it("says it is sizing as soon as the switch is on, though the report is older", async () => {
+    risk = { ...risk, adaptive_risk_observe_enabled: 1, adaptive_risk_act_enabled: 1 };
+    reportSays(false);
+    render(<RiskSection />);
+    const state = await screen.findByTestId("adaptive-state");
+    expect(state).toHaveTextContent(/Sizing trades/);
+    expect(state).not.toHaveTextContent(/Observe only/);
+  });
+
+  it("stops saying so as soon as the switch is off, though the report is older", async () => {
+    risk = { ...risk, adaptive_risk_observe_enabled: 1, adaptive_risk_act_enabled: 0 };
+    reportSays(true);
+    render(<RiskSection />);
+    const state = await screen.findByTestId("adaptive-state");
+    expect(state).toHaveTextContent(/Observe only/);
+    expect(state).not.toHaveTextContent(/Sizing trades/);
+  });
+});

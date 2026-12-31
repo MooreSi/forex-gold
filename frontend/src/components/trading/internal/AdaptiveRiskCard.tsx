@@ -78,7 +78,7 @@ function Board({ id, title, board }: { id: string; title: string; board: Adaptiv
   );
 }
 
-function Report() {
+function Report({ acting: switched }: { acting?: boolean }) {
   const poll = useAdaptiveRisk();
   const data = poll.data;
 
@@ -92,11 +92,12 @@ function Report() {
   if (!data.enabled || !data.history || !data.forward) return null;
 
   const books = asArray<AdaptiveBook>(data.books);
+  const acting = switched ?? Boolean(data.acting);
   const p = data.policy;
 
   return (
     <div data-testid="adaptive-risk" className="space-y-2">
-      {data.acting ? (
+      {acting ? (
         <p data-testid="adaptive-state"
           className="rounded border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-ink-1">
           Sizing trades. Each new automated trade is cut to the size shown for its source and
@@ -119,7 +120,7 @@ function Report() {
             <th className="py-1 font-medium">Trades</th>
             <th className="py-1 font-medium">Average</th>
             <th className="py-1 font-medium">Record</th>
-            <th className="py-1 font-medium">{data.acting ? "Trades at" : "Would trade at"}</th>
+            <th className="py-1 font-medium">{acting ? "Trades at" : "Would trade at"}</th>
           </tr>
         </thead>
         <tbody className="num">
@@ -169,7 +170,13 @@ function Report() {
  * Nothing on this card is a control and nothing it shows changes an order.
  * Off, it draws nothing and makes no request.
  */
-export function AdaptiveRiskCard({ on }: { on: boolean }) {
+/**
+ * `acting` is the sizing switch as the Risk page holds it. Given, it decides
+ * the wording: the report is polled every five minutes and would otherwise
+ * go on saying "Observe only" after the switch went on. Left out, the
+ * report's own word is used.
+ */
+export function AdaptiveRiskCard({ on, acting }: { on: boolean; acting?: boolean }) {
   if (!on) return null;
-  return <Report />;
+  return <Report acting={acting} />;
 }
